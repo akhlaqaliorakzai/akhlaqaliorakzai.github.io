@@ -17,7 +17,7 @@ export function EmptyState({ icon: Icon, title, description, actionLabel, onActi
       </span>
       <div>
         <p className="font-medium">{title}</p>
-        <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>
+        <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">{description}</p>
       </div>
       {actionLabel && onAction && (
         <Button variant="secondary" size="sm" onClick={onAction}>

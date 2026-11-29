@@ -40,7 +40,7 @@ export function ApprovalHistory({ entries }: { entries: ApprovalHistoryEntry[] }
                 <p className="text-sm font-medium">{entry.creatorName}</p>
                 <span className="text-xs text-muted-foreground">{meta.label}</span>
               </div>
-              <p className="mt-0.5 text-sm text-muted-foreground">{entry.note}</p>
+              <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{entry.note}</p>
               <p className="mt-1 text-xs text-muted-foreground">{formatTimestamp(entry.timestamp)}</p>
             </div>
           </li>

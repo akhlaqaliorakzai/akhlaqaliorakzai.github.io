@@ -5,6 +5,13 @@ interface SectionHeadingProps {
   title: string;
   description?: string;
   align?: "left" | "center";
+  /**
+   * Spans the full width of the parent container instead of the default
+   * max-w-2xl column. Text stays center/left-aligned per `align` — only the
+   * wrapper's width constraint changes. Used by sections (e.g. Pricing)
+   * whose intro should match the width of the content below it.
+   */
+  fullWidth?: boolean;
   className?: string;
 }
 
@@ -13,13 +20,16 @@ export function SectionHeading({
   title,
   description,
   align = "left",
+  fullWidth = false,
   className,
 }: SectionHeadingProps) {
   return (
     <div
       className={cn(
-        "flex max-w-2xl flex-col gap-3 sm:gap-4",
-        align === "center" && "mx-auto items-center text-center",
+        "flex flex-col gap-3 sm:gap-4",
+        fullWidth ? "w-full" : "max-w-2xl",
+        align === "center" && "items-center text-center",
+        align === "center" && !fullWidth && "mx-auto",
         className,
       )}
     >

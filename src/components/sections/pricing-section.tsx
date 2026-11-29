@@ -11,6 +11,7 @@ export function PricingSection() {
       <Container>
         <SectionHeading
           align="center"
+          fullWidth
           eyebrow="Simple pricing"
           title="Pay for what you launch, not what you browse"
           description="Start free to scout the league. Upgrade when you're ready to run campaigns at volume."

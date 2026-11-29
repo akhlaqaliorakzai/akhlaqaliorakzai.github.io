@@ -24,7 +24,7 @@ export function PricingCard({ plan }: { plan: PricingPlan }) {
 
       <div>
         <h3 className="text-lg font-semibold">{plan.name}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{plan.description}</p>
       </div>
 
       <div className="flex items-baseline gap-1">
@@ -34,7 +34,7 @@ export function PricingCard({ plan }: { plan: PricingPlan }) {
 
       <ul className="flex flex-1 flex-col gap-3">
         {plan.features.map((feature) => (
-          <li key={feature} className="flex items-start gap-2.5 text-sm text-muted-foreground">
+          <li key={feature} className="flex items-start gap-2.5 text-sm leading-relaxed text-muted-foreground">
             <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent-violet" />
             <span>{feature}</span>
           </li>

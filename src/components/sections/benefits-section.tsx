@@ -24,7 +24,7 @@ function BenefitCard({ title, subtitle, points }: { title: string; subtitle: str
     <Card className="flex flex-col gap-5 p-5 sm:p-6">
       <div>
         <h3 className="text-xl font-semibold">{title}</h3>
-        <p className="text-sm text-muted-foreground">{subtitle}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
       </div>
       <ul className="flex flex-col gap-3.5">
         {points.map((point) => (

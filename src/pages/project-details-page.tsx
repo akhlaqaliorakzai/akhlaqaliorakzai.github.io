@@ -77,7 +77,7 @@ export default function ProjectDetailsPage() {
                 <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{project.name}</h1>
                 <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
               </div>
-              <p className="mt-1 text-muted-foreground">{project.tagline}</p>
+              <p className="mt-1 text-base leading-relaxed text-muted-foreground">{project.tagline}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <Badge variant="violet">{project.category}</Badge>
                 <Badge variant="outline">{project.chain}</Badge>
@@ -104,7 +104,7 @@ export default function ProjectDetailsPage() {
               <h2 className="text-lg font-semibold">Objectives</h2>
               <ul className="mt-4 flex flex-col gap-3">
                 {project.objectives.map((objective) => (
-                  <li key={objective} className="flex items-start gap-3 text-sm text-muted-foreground">
+                  <li key={objective} className="flex items-start gap-3 text-sm leading-relaxed text-muted-foreground">
                     <Target className="mt-0.5 h-4 w-4 shrink-0 text-accent-violet" />
                     {objective}
                   </li>
@@ -116,7 +116,7 @@ export default function ProjectDetailsPage() {
               <h2 className="text-lg font-semibold">Requirements</h2>
               <ul className="mt-4 flex flex-col gap-3">
                 {project.requirements.map((requirement) => (
-                  <li key={requirement} className="flex items-start gap-3 text-sm text-muted-foreground">
+                  <li key={requirement} className="flex items-start gap-3 text-sm leading-relaxed text-muted-foreground">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-violet" />
                     {requirement}
                   </li>
@@ -128,7 +128,7 @@ export default function ProjectDetailsPage() {
               <h2 className="text-lg font-semibold">Eligibility</h2>
               <ul className="mt-4 flex flex-col gap-3">
                 {project.eligibility.map((item) => (
-                  <li key={item} className="flex items-start gap-3 text-sm text-muted-foreground">
+                  <li key={item} className="flex items-start gap-3 text-sm leading-relaxed text-muted-foreground">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-fuchsia" />
                     {item}
                   </li>

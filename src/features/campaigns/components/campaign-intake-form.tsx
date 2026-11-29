@@ -19,7 +19,7 @@ export function CampaignIntakeForm() {
           <CheckCircle2 className="h-7 w-7" />
         </span>
         <h2 className="text-xl font-semibold">Request received</h2>
-        <p className="max-w-md text-sm text-muted-foreground">
+        <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
           Reference <span className="font-mono text-foreground">{referenceId}</span>. We reply
           within two business days — this is a frontend demo, so no request was actually sent.
         </p>
