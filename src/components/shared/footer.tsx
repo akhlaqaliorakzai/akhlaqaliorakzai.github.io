@@ -36,7 +36,7 @@ function FooterColumn({ title, links }: { title: string; links: FooterLink[] }) 
             <button
               type="button"
               onClick={() => navigateToTarget(link.target)}
-              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+              className="cursor-pointer text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               {link.label}
             </button>
@@ -57,7 +57,7 @@ export function Footer() {
           <button
             type="button"
             onClick={() => navigateToTarget({ type: "home-top" })}
-            className="flex w-fit items-center gap-2 text-base font-semibold tracking-tight"
+            className="flex w-fit cursor-pointer items-center gap-2 text-base font-semibold tracking-tight"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-accent-violet to-accent-fuchsia">
               <Sparkles className="h-4 w-4 text-white" />

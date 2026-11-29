@@ -44,7 +44,7 @@ export function CampaignIntakeForm() {
             type="button"
             onClick={() => setRole(option)}
             className={cn(
-              "rounded-full py-2.5 text-sm font-medium transition-colors",
+              "cursor-pointer rounded-full py-2.5 text-sm font-medium transition-colors",
               role === option
                 ? "bg-gradient-to-r from-accent-violet to-accent-fuchsia text-white"
                 : "text-muted-foreground hover:text-foreground",

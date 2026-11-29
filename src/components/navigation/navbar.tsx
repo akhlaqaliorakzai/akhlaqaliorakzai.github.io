@@ -40,7 +40,7 @@ export function Navbar() {
         <button
           type="button"
           onClick={() => navigateToTarget({ type: "home-top" })}
-          className="flex items-center gap-2 rounded-md text-base font-semibold tracking-tight"
+          className="flex cursor-pointer items-center gap-2 rounded-md text-base font-semibold tracking-tight"
           aria-label="Creator League — go to homepage"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-accent-violet to-accent-fuchsia">
@@ -59,7 +59,7 @@ export function Navbar() {
                 onClick={() => navigateToTarget(item.target)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
+                  "cursor-pointer rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
                   active
                     ? "text-foreground bg-surface-elevated"
                     : "text-muted-foreground hover:text-foreground hover:bg-surface-elevated/60",
@@ -84,7 +84,7 @@ export function Navbar() {
           <ThemeToggle />
           <button
             type="button"
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-foreground"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-border text-foreground"
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"
             aria-expanded={mobileOpen}

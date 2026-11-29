@@ -26,7 +26,7 @@ export function MobileNav({ open, onClose, onNavigate, isItemActive }: MobileNav
             <DialogPrimitive.Title className="text-sm font-semibold text-muted-foreground">
               Menu
             </DialogPrimitive.Title>
-            <DialogPrimitive.Close className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <DialogPrimitive.Close className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <X className="h-4 w-4" />
               <span className="sr-only">Close menu</span>
             </DialogPrimitive.Close>
@@ -45,7 +45,7 @@ export function MobileNav({ open, onClose, onNavigate, isItemActive }: MobileNav
                   }}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "w-full rounded-xl px-4 py-3 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    "w-full cursor-pointer rounded-xl px-4 py-3 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     item.emphasize
                       ? "mt-2 bg-gradient-to-r from-accent-violet to-accent-fuchsia text-white"
                       : active

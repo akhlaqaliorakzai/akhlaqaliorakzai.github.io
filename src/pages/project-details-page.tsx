@@ -48,7 +48,7 @@ export default function ProjectDetailsPage() {
         <p className="text-muted-foreground">This campaign may have been removed or renamed.</p>
         <button
           onClick={() => navigate(ROUTES.projects)}
-          className="text-sm font-medium text-accent-violet hover:underline"
+          className="cursor-pointer text-sm font-medium text-accent-violet hover:underline"
         >
           Back to projects
         </button>

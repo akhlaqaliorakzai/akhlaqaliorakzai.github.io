@@ -86,7 +86,7 @@ export function CreatorRow({ creator, compact = false }: CreatorRowProps) {
         aria-pressed={shortlisted}
         aria-label={shortlisted ? `Remove ${creator.name} from shortlist` : `Add ${creator.name} to shortlist`}
         className={cn(
-          "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors",
+          "flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors",
           shortlisted
             ? "border-accent-violet bg-accent-violet/15 text-accent-violet"
             : "border-border text-muted-foreground hover:border-accent-violet/50 hover:text-accent-violet",
