@@ -15,7 +15,7 @@ export function CampaignIntakeForm() {
   if (referenceId) {
     return (
       <Card className="flex flex-col items-center gap-4 p-10 text-center">
-        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-success/15 text-emerald-400">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-success/15 text-emerald-600 dark:text-emerald-400">
           <CheckCircle2 className="h-7 w-7" />
         </span>
         <h2 className="text-xl font-semibold">Request received</h2>

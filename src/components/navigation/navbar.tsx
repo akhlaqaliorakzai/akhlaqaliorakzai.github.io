@@ -10,6 +10,7 @@ import { useSectionNav } from "@/hooks/use-section-nav";
 import { useActiveSection } from "@/hooks/use-active-section";
 import { cn } from "@/utils/cn";
 import { MobileNav } from "@/components/navigation/mobile-nav";
+import { ThemeToggle } from "@/components/shared/theme-toggle";
 
 function isItemActive(item: NavItem, pathname: string, activeSectionId: string | null): boolean {
   if (item.target.type === "route") {
@@ -70,7 +71,8 @@ export function Navbar() {
           })}
         </nav>
 
-        <div className="hidden lg:block">
+        <div className="hidden items-center gap-3 lg:flex">
+          <ThemeToggle />
           {NAV_ITEMS.filter((item) => item.emphasize).map((item) => (
             <Button key={item.label} onClick={() => navigateToTarget(item.target)}>
               {item.label}
@@ -78,15 +80,18 @@ export function Navbar() {
           ))}
         </div>
 
-        <button
-          type="button"
-          className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-foreground lg:hidden"
-          onClick={() => setMobileOpen(true)}
-          aria-label="Open menu"
-          aria-expanded={mobileOpen}
-        >
-          <Menu className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-2 lg:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-foreground"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={mobileOpen}
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
       </Container>
 
       <MobileNav

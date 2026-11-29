@@ -67,7 +67,7 @@ export function ProjectApplicationDialog({ project }: { project: Project }) {
       <DialogContent>
         {referenceId ? (
           <div className="flex flex-col items-center gap-4 py-4 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-emerald-400">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-6 w-6" />
             </span>
             <DialogTitle>Application submitted</DialogTitle>

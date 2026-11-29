@@ -21,7 +21,10 @@ function RankChange({ value }: { value: number }) {
   const Icon = value > 0 ? TrendingUp : TrendingDown;
   return (
     <span
-      className={cn("flex items-center gap-0.5 text-xs", value > 0 ? "text-emerald-400" : "text-red-400")}
+      className={cn(
+        "flex items-center gap-0.5 text-xs",
+        value > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400",
+      )}
     >
       <Icon className="h-3 w-3" />
       {Math.abs(value)}

@@ -30,7 +30,7 @@ export function HeroSection() {
           className="flex flex-col gap-7"
         >
           <span className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
             Now onboarding Q1 campaigns
           </span>
 

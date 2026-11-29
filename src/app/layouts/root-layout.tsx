@@ -3,8 +3,11 @@ import { Toaster } from "sonner";
 import { Navbar } from "@/components/navigation/navbar";
 import { Footer } from "@/components/shared/footer";
 import { ScrollManager } from "@/app/layouts/scroll-manager";
+import { useTheme } from "@/app/providers/theme-provider";
 
 export function RootLayout() {
+  const { theme } = useTheme();
+
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <ScrollManager />
@@ -14,7 +17,7 @@ export function RootLayout() {
       </main>
       <Footer />
       <Toaster
-        theme="dark"
+        theme={theme}
         position="bottom-right"
         toastOptions={{
           classNames: {

@@ -48,7 +48,9 @@ export function ProjectCard({ project }: { project: Project }) {
           <div
             className={cn(
               "flex items-center gap-1.5",
-              days <= 3 && project.status !== "closed" ? "text-amber-400" : "text-muted-foreground",
+              days <= 3 && project.status !== "closed"
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-muted-foreground",
             )}
           >
             <Clock className="h-3.5 w-3.5" />
