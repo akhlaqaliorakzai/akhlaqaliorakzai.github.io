@@ -1,0 +1,27 @@
+import { Container } from "@/components/shared/container";
+import { SectionWrapper } from "@/components/sections/section-wrapper";
+import { SectionHeading } from "@/components/shared/section-heading";
+import { PricingCard } from "@/features/pricing/components/pricing-card";
+import { HOME_SECTIONS } from "@/constants/sections";
+import { PRICING_PLANS } from "@/data/pricing";
+
+export function PricingSection() {
+  return (
+    <SectionWrapper sectionId={HOME_SECTIONS.pricing}>
+      <Container>
+        <SectionHeading
+          align="center"
+          eyebrow="Simple pricing"
+          title="Pay for what you launch, not what you browse"
+          description="Start free to scout the league. Upgrade when you're ready to run campaigns at volume."
+        />
+
+        <div className="mt-12 grid gap-6 lg:grid-cols-3">
+          {PRICING_PLANS.map((plan) => (
+            <PricingCard key={plan.id} plan={plan} />
+          ))}
+        </div>
+      </Container>
+    </SectionWrapper>
+  );
+}
