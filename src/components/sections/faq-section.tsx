@@ -28,7 +28,7 @@ export function FaqSection() {
           description="Can't find what you need? Reach out through the Start a Campaign form and we'll follow up directly."
         />
 
-        <Tabs value={category} onValueChange={(value) => setCategory(value as FaqCategory | "All")} className="mt-10 flex flex-col items-center gap-8">
+        <Tabs value={category} onValueChange={(value) => setCategory(value as FaqCategory | "All")} className="mt-6 flex flex-col items-center gap-6 sm:mt-8">
           <TabsList>
             {CATEGORIES.map((cat) => (
               <TabsTrigger key={cat} value={cat}>

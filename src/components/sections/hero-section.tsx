@@ -16,7 +16,7 @@ export function HeroSection() {
     <section
       id={HOME_SECTIONS.hero}
       data-scroll-section
-      className="relative overflow-hidden pb-24 pt-20 sm:pt-28"
+      className="relative overflow-hidden pt-14 pb-10 sm:pt-20 sm:pb-16 lg:pt-24 lg:pb-20"
     >
       <div className="bg-grid pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_60%_60%_at_50%_0%,black,transparent)]" />
       <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-accent-violet/25 blur-[100px]" />

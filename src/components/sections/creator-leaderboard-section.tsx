@@ -45,7 +45,7 @@ export function CreatorLeaderboardSection() {
           </Button>
         </div>
 
-        <div className="mt-10 flex flex-col gap-2.5">
+        <div className="mt-6 flex flex-col gap-2.5 sm:mt-8">
           {creators
             ? creators.map((creator) => <CreatorRow key={creator.id} creator={creator} />)
             : Array.from({ length: 6 }).map((_, index) => (

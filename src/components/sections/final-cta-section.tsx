@@ -10,9 +10,9 @@ export function FinalCtaSection() {
   const navigateToTarget = useSectionNav();
 
   return (
-    <SectionWrapper sectionId={HOME_SECTIONS.startCampaign} className="py-16 sm:py-20">
+    <SectionWrapper sectionId={HOME_SECTIONS.startCampaign}>
       <Container>
-        <div className="border-gradient relative overflow-hidden rounded-2xl px-8 py-14 text-center sm:px-16">
+        <div className="border-gradient relative overflow-hidden rounded-2xl px-8 py-10 text-center sm:px-16 sm:py-14">
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-accent-fuchsia/20 blur-[90px]" />
           <div className="pointer-events-none absolute -left-16 -bottom-16 h-56 w-56 rounded-full bg-accent-blue/20 blur-[90px]" />
 

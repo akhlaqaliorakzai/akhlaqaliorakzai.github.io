@@ -21,7 +21,7 @@ const CREATOR_POINTS = [
 
 function BenefitCard({ title, subtitle, points }: { title: string; subtitle: string; points: string[] }) {
   return (
-    <Card className="flex flex-col gap-5 p-7">
+    <Card className="flex flex-col gap-5 p-5 sm:p-6">
       <div>
         <h3 className="text-xl font-semibold">{title}</h3>
         <p className="text-sm text-muted-foreground">{subtitle}</p>
@@ -48,7 +48,7 @@ export function BenefitsSection() {
           description="Most tools in this space serve one side well and treat the other as an afterthought. Creator League is built for the handoff between them."
         />
 
-        <div className="mt-12 grid gap-6 lg:grid-cols-2">
+        <div className="mt-6 grid gap-4 sm:mt-8 lg:grid-cols-2 lg:gap-5">
           <BenefitCard title="For brands" subtitle="Launch campaigns without the spreadsheet chaos" points={BRAND_POINTS} />
           <BenefitCard title="For creators" subtitle="Get discovered, paid, and ranked fairly" points={CREATOR_POINTS} />
         </div>

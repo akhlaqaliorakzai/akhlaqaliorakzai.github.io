@@ -12,12 +12,12 @@ export function PricingCard({ plan }: { plan: PricingPlan }) {
   return (
     <Card
       className={cn(
-        "relative flex flex-col gap-6 p-7",
+        "relative flex flex-col gap-5 p-5 sm:p-6",
         plan.highlighted && "border-accent-violet/50 bg-surface-elevated shadow-[0_0_0_1px_oklch(0.62_0.21_293/30%),0_20px_60px_-24px_oklch(0.62_0.21_293/55%)]",
       )}
     >
       {plan.highlighted && (
-        <span className="absolute -top-3 left-7 rounded-full bg-gradient-to-r from-accent-violet to-accent-fuchsia px-3 py-1 text-xs font-semibold text-white">
+        <span className="absolute -top-3 left-6 rounded-full bg-gradient-to-r from-accent-violet to-accent-fuchsia px-3 py-1 text-xs font-semibold text-white">
           Most popular
         </span>
       )}

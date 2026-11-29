@@ -16,7 +16,7 @@ export function PricingSection() {
           description="Start free to scout the league. Upgrade when you're ready to run campaigns at volume."
         />
 
-        <div className="mt-12 grid gap-6 lg:grid-cols-3">
+        <div className="mt-6 grid gap-4 sm:mt-8 lg:grid-cols-3 lg:gap-5">
           {PRICING_PLANS.map((plan) => (
             <PricingCard key={plan.id} plan={plan} />
           ))}

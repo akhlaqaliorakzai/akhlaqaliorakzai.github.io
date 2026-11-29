@@ -52,7 +52,7 @@ export function Footer() {
 
   return (
     <footer className="border-t border-border-subtle">
-      <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-4">
+      <Container className="grid gap-8 py-10 sm:grid-cols-2 sm:py-12 lg:grid-cols-4">
         <div className="flex flex-col gap-4 lg:col-span-2">
           <button
             type="button"

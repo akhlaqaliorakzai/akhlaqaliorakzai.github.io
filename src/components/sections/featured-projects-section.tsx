@@ -45,7 +45,7 @@ export function FeaturedProjectsSection() {
           </Button>
         </div>
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid gap-4 sm:mt-8 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
           {projects
             ? projects.map((project) => <ProjectCard key={project.id} project={project} />)
             : Array.from({ length: 3 }).map((_, index) => (

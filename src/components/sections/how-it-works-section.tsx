@@ -41,7 +41,7 @@ export function HowItWorksSection() {
           description="One workspace replaces the spreadsheets, DMs, and wallet screenshots most teams juggle today."
         />
 
-        <div className="relative mt-14 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative mt-6 grid gap-5 sm:mt-8 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
           <div className="pointer-events-none absolute left-0 right-0 top-[26px] hidden h-px bg-border-subtle lg:block" />
           {STEPS.map((step, index) => (
             <div key={step.title} className="relative flex flex-col gap-4">

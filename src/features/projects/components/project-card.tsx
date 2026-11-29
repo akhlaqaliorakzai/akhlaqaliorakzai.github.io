@@ -16,7 +16,7 @@ export function ProjectCard({ project }: { project: Project }) {
 
   return (
     <Link to={ROUTES.projectDetails(project.slug)} className="group block h-full">
-      <Card className="flex h-full flex-col gap-5 p-6 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-accent-violet/40 group-hover:shadow-[0_0_0_1px_oklch(0.62_0.21_293/25%),0_16px_40px_-20px_oklch(0.62_0.21_293/50%)]">
+      <Card className="flex h-full flex-col gap-4 p-5 transition-all duration-200 sm:gap-5 sm:p-6 group-hover:-translate-y-0.5 group-hover:border-accent-violet/40 group-hover:shadow-[0_0_0_1px_oklch(0.62_0.21_293/25%),0_16px_40px_-20px_oklch(0.62_0.21_293/50%)]">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <EntityAvatar name={project.name} size="lg" className="rounded-xl" />

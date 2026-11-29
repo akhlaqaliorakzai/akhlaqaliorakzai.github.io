@@ -39,7 +39,7 @@ export function CampaignPerformanceSection() {
           </Button>
         </div>
 
-        <Card className="mt-10 grid gap-6 p-6 lg:grid-cols-[1.3fr_1fr]">
+        <Card className="mt-6 grid gap-5 p-5 sm:mt-8 sm:p-6 lg:grid-cols-[1.3fr_1fr]">
           <div>
             <p className="mb-2 text-sm text-muted-foreground">Impressions, last 14 days</p>
             <PerformanceAreaChart data={CAMPAIGN_OVERVIEW.timeline} metric="impressions" />
