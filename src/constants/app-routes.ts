@@ -12,6 +12,7 @@ export const APP_ROUTES = {
     root: "/app/creator",
     profile: "/app/creator/profile",
     campaigns: "/app/creator/campaigns",
+    campaignDetail: (id: string) => `/app/creator/campaigns/${id}`,
     earnings: "/app/creator/earnings",
     referrals: "/app/creator/referrals",
     wallet: "/app/creator/wallet",
@@ -22,6 +23,7 @@ export const APP_ROUTES = {
     root: "/app/brand",
     profile: "/app/brand/profile",
     campaigns: "/app/brand/campaigns",
+    campaignDetail: (id: string) => `/app/brand/campaigns/${id}`,
   },
 
   admin: {
@@ -29,6 +31,9 @@ export const APP_ROUTES = {
     creators: "/app/admin/creators",
     brands: "/app/admin/brands",
     campaigns: "/app/admin/campaigns",
+    campaignNew: "/app/admin/campaigns/new",
+    campaignDetail: (id: string) => `/app/admin/campaigns/${id}`,
+    campaignEdit: (id: string) => `/app/admin/campaigns/${id}/edit`,
     submissions: "/app/admin/submissions",
     referrals: "/app/admin/referrals",
     payouts: "/app/admin/payouts",

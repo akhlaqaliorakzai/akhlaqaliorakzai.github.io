@@ -54,6 +54,71 @@ enum AuditAction {
   BRAND_INVITATION_ACCEPTED
   BRAND_INVITATION_REVOKED
   ADMIN_BOOTSTRAPPED
+  CAMPAIGN_CREATED
+  CAMPAIGN_UPDATED
+  CAMPAIGN_STATUS_CHANGED
+  CAMPAIGN_APPLICATION_SUBMITTED
+  CAMPAIGN_APPLICATION_WITHDRAWN
+  CAMPAIGN_APPLICATION_DECIDED
+  CAMPAIGN_PARTICIPANT_ASSIGNED
+  CAMPAIGN_PARTICIPANT_REMOVED
+  CAMPAIGN_DELIVERABLE_CREATED
+  CAMPAIGN_DELIVERABLE_UPDATED
+  SUBMISSION_CREATED
+  SUBMISSION_RESUBMITTED
+  SUBMISSION_REVIEWED
+}
+
+/// Campaigns are admin-created and admin-operated (Creator League's internal
+/// team runs campaigns — confirmed client requirement, see
+/// docs/PRODUCT_REQUIREMENTS.md §C). Brands monitor their own campaigns and
+/// participate in the agreed approval step; they never create or edit a
+/// Campaign row directly.
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum CampaignApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ParticipantStatus {
+  ACTIVE
+  REMOVED
+  COMPLETED
+}
+
+/// SUBMITTED → ADMIN_REVIEW happens automatically (admin always reviews
+/// first). From ADMIN_REVIEW, an admin either decides directly (APPROVED /
+/// REJECTED / CHANGES_REQUESTED) or — only if the campaign requires brand
+/// approval — forwards to BRAND_REVIEW, where only a user on that
+/// campaign's own brand may act.
+enum SubmissionStatus {
+  SUBMITTED
+  ADMIN_REVIEW
+  BRAND_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum ReviewerRole {
+  ADMIN
+  BRAND
+}
+
+enum ReviewDecision {
+  FORWARDED_TO_BRAND
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
 }
 
 model User {
@@ -76,6 +141,11 @@ model User {
   brandProfile      BrandProfile?
   sentInvitations   BrandInvitation[] @relation("InvitationsSent")
   auditLogsAsActor  AuditLog[]        @relation("AuditActor")
+
+  campaignsCreated      Campaign[]             @relation("CampaignsCreated")
+  applicationsReviewed  CampaignApplication[]   @relation("ApplicationsReviewed")
+  participantsAssigned  CampaignParticipant[]   @relation("ParticipantsAssigned")
+  submissionReviews     SubmissionReview[]      @relation("SubmissionReviewer")
 
   @@index([role])
 }
@@ -103,6 +173,8 @@ model CreatorProfile {
   updatedAt     DateTime @updatedAt
 
   socialAccounts CreatorSocialAccount[]
+  applications   CampaignApplication[]
+  participations CampaignParticipant[]
 }
 
 model CreatorSocialAccount {
@@ -128,6 +200,8 @@ model BrandProfile {
   websiteUrl  String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  campaigns   Campaign[]
 }
 
 model BrandInvitation {
@@ -163,4 +237,189 @@ model AuditLog {
   @@index([action])
   @@index([actorUserId])
   @@index([createdAt])
+}
+
+model Campaign {
+  id          String         @id @default(uuid())
+  brandId     String
+  brand       BrandProfile   @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  createdByUserId String
+  createdBy   User           @relation("CampaignsCreated", fields: [createdByUserId], references: [id])
+
+  title       String
+  /// URL-safe, globally unique, generated from title at creation time.
+  slug        String         @unique
+  description String
+  objective   String
+  status      CampaignStatus @default(DRAFT)
+
+  startDate           DateTime?
+  endDate             DateTime?
+  applicationDeadline DateTime?
+
+  requirements        String[] @default([])
+  eligibilityCriteria String[] @default([])
+  targetPlatforms     SocialPlatform[] @default([])
+  deliverableSummary  String?
+  referenceLinks      String[] @default([])
+
+  /// Descriptive campaign information only — never a ledger. No code path
+  /// anywhere derives a payment or earnings record from this field (see
+  /// docs/PRODUCT_REQUIREMENTS.md §20 / SECURITY_AND_PRIVACY.md).
+  budgetAmount Int?
+  currency     String  @default("USD")
+
+  participantLimit       Int?
+  submissionInstructions String?
+  requiresBrandApproval  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deliverables CampaignDeliverable[]
+  applications CampaignApplication[]
+  participants CampaignParticipant[]
+  submissions  Submission[]
+
+  @@index([brandId])
+  @@index([status])
+}
+
+model CampaignDeliverable {
+  id           String    @id @default(uuid())
+  campaignId   String
+  campaign     Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?
+  platform     SocialPlatform?
+  instructions String?
+  dueDate      DateTime?
+  sortOrder    Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  submissions Submission[]
+
+  @@index([campaignId])
+}
+
+model CampaignApplication {
+  id               String                     @id @default(uuid())
+  campaignId       String
+  campaign         Campaign                   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  creatorProfileId String
+  creatorProfile   CreatorProfile             @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+  status           CampaignApplicationStatus  @default(PENDING)
+
+  message    String?
+  reviewedByUserId String?
+  reviewedBy       User?     @relation("ApplicationsReviewed", fields: [reviewedByUserId], references: [id])
+  reviewNote       String?
+  reviewedAt       DateTime?
+  withdrawnAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participant CampaignParticipant?
+
+  // A creator may only ever have one application record per campaign in
+  // this phase (including after withdrawal — reapplying is not supported
+  // yet; see docs/OPEN_CLIENT_QUESTIONS.md). This is what actually
+  // prevents duplicate applications, enforced by the database, not just
+  // application code.
+  @@unique([campaignId, creatorProfileId])
+  @@index([campaignId])
+  @@index([creatorProfileId])
+  @@index([status])
+}
+
+model CampaignParticipant {
+  id               String             @id @default(uuid())
+  campaignId       String
+  campaign         Campaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  creatorProfileId String
+  creatorProfile   CreatorProfile     @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+
+  /// Null when an admin assigned the creator directly rather than through
+  /// an application (see Campaign management requirement K).
+  applicationId String?              @unique
+  application   CampaignApplication? @relation(fields: [applicationId], references: [id])
+
+  status         ParticipantStatus @default(ACTIVE)
+  addedByUserId  String
+  addedBy        User              @relation("ParticipantsAssigned", fields: [addedByUserId], references: [id])
+  removedAt      DateTime?
+  removedReason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  submissions Submission[]
+
+  // A creator can only be assigned once per campaign — removing them
+  // preserves this row (status flips to REMOVED) rather than deleting it,
+  // so history survives and this constraint still blocks re-assignment
+  // without an explicit, separate decision to support that later.
+  @@unique([campaignId, creatorProfileId])
+  @@index([campaignId])
+  @@index([creatorProfileId])
+}
+
+model Submission {
+  id            String   @id @default(uuid())
+  campaignId    String
+  campaign      Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   CampaignParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  deliverableId String
+  deliverable   CampaignDeliverable @relation(fields: [deliverableId], references: [id], onDelete: Restrict)
+
+  status SubmissionStatus @default(SUBMITTED)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  versions SubmissionVersion[]
+  reviews  SubmissionReview[]
+
+  /// One evolving "thread" per participant+deliverable — resubmissions add
+  /// a new SubmissionVersion rather than a new Submission row, so review
+  /// history stays attached to one place instead of fragmenting.
+  @@unique([participantId, deliverableId])
+  @@index([campaignId])
+  @@index([participantId])
+  @@index([deliverableId])
+  @@index([status])
+}
+
+model SubmissionVersion {
+  id            String     @id @default(uuid())
+  submissionId  String
+  submission    Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  versionNumber Int
+  postUrl       String
+  platform      SocialPlatform
+  caption       String?
+  notes         String?
+  createdAt     DateTime   @default(now())
+
+  @@unique([submissionId, versionNumber])
+  @@index([submissionId])
+}
+
+model SubmissionReview {
+  id             String         @id @default(uuid())
+  submissionId   String
+  submission     Submission     @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  reviewerUserId String
+  reviewer       User           @relation("SubmissionReviewer", fields: [reviewerUserId], references: [id])
+  reviewerRole   ReviewerRole
+  decision       ReviewDecision
+  comments       String?
+  previousStatus SubmissionStatus
+  newStatus      SubmissionStatus
+  createdAt      DateTime       @default(now())
+
+  @@index([submissionId])
 }

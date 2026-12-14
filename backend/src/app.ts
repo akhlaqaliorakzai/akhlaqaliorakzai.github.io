@@ -9,6 +9,9 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { creatorsRouter } from "./modules/creators/creators.routes.js";
 import { brandsRouter } from "./modules/brands/brands.routes.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
+import { adminCampaignsRouter } from "./modules/campaigns/admin-campaigns.routes.js";
+import { creatorCampaignsRouter } from "./modules/campaigns/creator-campaigns.routes.js";
+import { brandCampaignsRouter } from "./modules/campaigns/brand-campaigns.routes.js";
 
 export function createApp() {
   const app = express();
@@ -33,8 +36,11 @@ export function createApp() {
 
   app.use("/api/auth", authRouter);
   app.use("/api/creators", creatorsRouter);
+  app.use("/api/creators/campaigns", creatorCampaignsRouter);
   app.use("/api/brands", brandsRouter);
+  app.use("/api/brands/campaigns", brandCampaignsRouter);
   app.use("/api/admin", adminRouter);
+  app.use("/api/admin/campaigns", adminCampaignsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found." });

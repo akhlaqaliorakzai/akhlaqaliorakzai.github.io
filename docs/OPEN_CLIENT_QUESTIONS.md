@@ -112,3 +112,55 @@ cosmetic platform options in the existing codebase) should be anticipated later.
 **Why it matters:** Purely for expectation-setting — the data model is already built to be
 platform-extensible, so this doesn't change engineering approach either way.
 **Can we proceed without it?** Yes — no action required regardless of the answer.
+
+## Phase 2 — Campaign Management
+
+The following were encountered while building the real campaign/application/submission system
+(see `docs/CAMPAIGN_SYSTEM.md`). Each was resolved with a stated, documented default so work
+could continue — none of these defaults are hidden assumptions.
+
+### 12. Is the simplified submission-status model acceptable?
+
+**What needs deciding:** The brief suggested a 6-status submission lifecycle including a distinct
+`ADMIN_REVIEW` ("admin is actively looking at this") state. The shipped implementation collapses
+that into one persisted `SUBMITTED` ("awaiting admin") resting state — `ADMIN_REVIEW` exists in
+the database enum for forward-compatibility but nothing currently sets it.
+**Why it matters:** If the client specifically wants a visible "claimed for review" step (e.g. to
+show which admin is actively working a submission, or to lock it from being picked up twice),
+that's a real feature to add, not a bug to fix.
+**Can we proceed without it?** Yes — this was built and tested as the resting model; the brief
+itself explicitly permitted adapting the suggested statuses for a cleaner model.
+
+### 13. Should resubmission also be allowed from REJECTED, not only CHANGES_REQUESTED?
+
+**What needs deciding:** Currently a creator can only submit a new version while the submission is
+in `CHANGES_REQUESTED`. A `REJECTED` submission is terminal — no resubmission path exists.
+**Why it matters:** Some campaigns may want a firm "no, this is rejected, final" (current
+behavior); others may want rejection to still allow one more attempt.
+**Can we proceed without it?** Yes — terminal-on-reject is the safer default and matches "do not
+invent lenient business rules the client hasn't asked for."
+
+### 14. Should a creator be allowed to re-apply to a campaign after withdrawing?
+
+**What needs deciding:** `CampaignApplication` has a unique constraint on
+`(campaignId, creatorProfileId)` — one application row per creator per campaign, ever. A creator
+who withdraws a `PENDING` application cannot apply to that same campaign again; the row simply
+sits at `WITHDRAWN` permanently.
+**Why it matters:** This may be too strict if the client expects "changed my mind, let me apply
+again" to be normal creator behavior.
+**Can we proceed without it?** Yes — one-application-ever is the conservative default
+(prevents spam re-applications) and is enforced at the database level, so relaxing it later is a
+schema/logic change, not a quick toggle — worth confirming before creators start hitting it in
+practice.
+
+### 15. Should `participantLimit` block applications once full, or only block acceptance?
+
+**What needs deciding:** Currently a campaign's `participantLimit` is checked only when an admin
+tries to **accept** an application (`decideApplication`) — a creator can apply to an already-full
+campaign and only find out at decision time, rather than being blocked from applying at all.
+**Why it matters:** Affects creator experience (wasted applications to full campaigns) vs.
+engineering complexity (checking at apply-time requires re-checking at accept-time anyway, since
+other applications could be accepted in between).
+**Can we proceed without it?** Yes — blocking only at accept-time is simpler and still fully
+prevents over-filling a campaign (the actual constraint that matters); it just doesn't give early
+feedback to the applicant.

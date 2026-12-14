@@ -25,6 +25,7 @@ const NotFoundPage = lazy(() => import("@/pages/not-found-page"));
 const CreatorOverviewPage = lazy(() => import("@/pages/creator/creator-overview-page"));
 const CreatorProfilePage = lazy(() => import("@/pages/creator/creator-profile-page"));
 const CreatorCampaignsPage = lazy(() => import("@/pages/creator/creator-campaigns-page"));
+const CreatorCampaignDetailPage = lazy(() => import("@/pages/creator/creator-campaign-detail-page"));
 const CreatorEarningsPage = lazy(() => import("@/pages/creator/creator-earnings-page"));
 const CreatorReferralsPage = lazy(() => import("@/pages/creator/creator-referrals-page"));
 const CreatorWalletPage = lazy(() => import("@/pages/creator/creator-wallet-page"));
@@ -33,11 +34,15 @@ const CreatorImpactCardPage = lazy(() => import("@/pages/creator/creator-impact-
 const BrandOverviewPage = lazy(() => import("@/pages/brand/brand-overview-page"));
 const BrandProfilePage = lazy(() => import("@/pages/brand/brand-profile-page"));
 const BrandCampaignsPage = lazy(() => import("@/pages/brand/brand-campaigns-page"));
+const BrandCampaignDetailPage = lazy(() => import("@/pages/brand/brand-campaign-detail-page"));
 
 const AdminOverviewPage = lazy(() => import("@/pages/admin/admin-overview-page"));
 const AdminCreatorsPage = lazy(() => import("@/pages/admin/admin-creators-page"));
 const AdminBrandsPage = lazy(() => import("@/pages/admin/admin-brands-page"));
 const AdminCampaignsPage = lazy(() => import("@/pages/admin/admin-campaigns-page"));
+const AdminCampaignNewPage = lazy(() => import("@/pages/admin/admin-campaign-new-page"));
+const AdminCampaignDetailPage = lazy(() => import("@/pages/admin/admin-campaign-detail-page"));
+const AdminCampaignEditPage = lazy(() => import("@/pages/admin/admin-campaign-edit-page"));
 const AdminSubmissionsPage = lazy(() => import("@/pages/admin/admin-submissions-page"));
 const AdminReferralsPage = lazy(() => import("@/pages/admin/admin-referrals-page"));
 const AdminPayoutsPage = lazy(() => import("@/pages/admin/admin-payouts-page"));
@@ -79,6 +84,7 @@ export const router = createBrowserRouter(
             { index: true, element: withSuspense(<CreatorOverviewPage />) },
             { path: "profile", element: withSuspense(<CreatorProfilePage />) },
             { path: "campaigns", element: withSuspense(<CreatorCampaignsPage />) },
+            { path: "campaigns/:id", element: withSuspense(<CreatorCampaignDetailPage />) },
             { path: "earnings", element: withSuspense(<CreatorEarningsPage />) },
             { path: "referrals", element: withSuspense(<CreatorReferralsPage />) },
             { path: "wallet", element: withSuspense(<CreatorWalletPage />) },
@@ -92,6 +98,7 @@ export const router = createBrowserRouter(
             { index: true, element: withSuspense(<BrandOverviewPage />) },
             { path: "profile", element: withSuspense(<BrandProfilePage />) },
             { path: "campaigns", element: withSuspense(<BrandCampaignsPage />) },
+            { path: "campaigns/:id", element: withSuspense(<BrandCampaignDetailPage />) },
           ],
         },
         {
@@ -102,6 +109,9 @@ export const router = createBrowserRouter(
             { path: "creators", element: withSuspense(<AdminCreatorsPage />) },
             { path: "brands", element: withSuspense(<AdminBrandsPage />) },
             { path: "campaigns", element: withSuspense(<AdminCampaignsPage />) },
+            { path: "campaigns/new", element: withSuspense(<AdminCampaignNewPage />) },
+            { path: "campaigns/:id", element: withSuspense(<AdminCampaignDetailPage />) },
+            { path: "campaigns/:id/edit", element: withSuspense(<AdminCampaignEditPage />) },
             { path: "submissions", element: withSuspense(<AdminSubmissionsPage />) },
             { path: "referrals", element: withSuspense(<AdminReferralsPage />) },
             { path: "payouts", element: withSuspense(<AdminPayoutsPage />) },

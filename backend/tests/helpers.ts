@@ -74,7 +74,7 @@ export async function loginViaHttp(email: string, password: string) {
   return { agent, csrfToken, response: res };
 }
 
-export async function createBrandDirectly(email?: string) {
+export async function createBrandDirectly(email?: string, companyName = "Test Co") {
   const resolvedEmail =
     email ?? `brand-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   const passwordHash = await hashPassword(DEFAULT_PASSWORD);
@@ -84,9 +84,44 @@ export async function createBrandDirectly(email?: string) {
       passwordHash,
       role: "BRAND",
       brandProfile: {
-        create: { companyName: "Test Co", contactName: "Test Contact" },
+        create: { companyName, contactName: "Test Contact" },
       },
     },
+    include: { brandProfile: true },
   });
-  return { email: resolvedEmail, password: DEFAULT_PASSWORD, userId: user.id };
+  return {
+    email: resolvedEmail,
+    password: DEFAULT_PASSWORD,
+    userId: user.id,
+    brandProfileId: user.brandProfile!.id,
+  };
+}
+
+export async function getCreatorProfileId(email: string): Promise<string> {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { email },
+    include: { creatorProfile: true },
+  });
+  return user.creatorProfile!.id;
+}
+
+/** Creates an ACTIVE campaign owned by `brandProfileId`, via direct DB writes (campaign creation itself is covered by its own admin-route tests). */
+export async function createActiveCampaignDirectly(
+  brandProfileId: string,
+  adminUserId: string,
+  overrides: { requiresBrandApproval?: boolean; applicationDeadline?: Date | null } = {},
+) {
+  return prisma.campaign.create({
+    data: {
+      brandId: brandProfileId,
+      createdByUserId: adminUserId,
+      title: `Test Campaign ${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      slug: `test-campaign-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      description: "A test campaign",
+      objective: "Test objective",
+      status: "ACTIVE",
+      requiresBrandApproval: overrides.requiresBrandApproval ?? false,
+      applicationDeadline: overrides.applicationDeadline,
+    },
+  });
 }
