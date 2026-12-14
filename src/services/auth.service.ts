@@ -28,6 +28,16 @@ export interface RegisterCreatorInput {
   xProfileUrl: string;
 }
 
+export interface AuthProviderStatus {
+  enabled: boolean;
+  reason?: string;
+}
+
+export interface AuthProvidersResponse {
+  google: AuthProviderStatus;
+  x: AuthProviderStatus;
+}
+
 /**
  * Real backend calls (see backend/src/modules/auth/). No mock, no
  * client-side role selection — the role on the returned Session always
@@ -45,6 +55,23 @@ export const authService = {
       password,
     });
     return toSession(user);
+  },
+
+  /**
+   * Sends the raw Google ID token to the backend, which independently
+   * verifies its signature/audience/issuer/expiry/email-verified claim
+   * (see backend/src/modules/auth/google.service.ts) before ever trusting
+   * anything about who this is — this call never sends or trusts any
+   * identity field the frontend itself extracted from the token.
+   */
+  async google(idToken: string): Promise<Session> {
+    const { user } = await apiClient.post<{ user: BackendUser }>("/api/auth/google", { idToken });
+    return toSession(user);
+  },
+
+  /** Public, unauthenticated — lets the UI show real buttons for what's actually configured. */
+  async getProviders(): Promise<AuthProvidersResponse> {
+    return apiClient.get<AuthProvidersResponse>("/api/auth/providers");
   },
 
   async logout(): Promise<void> {

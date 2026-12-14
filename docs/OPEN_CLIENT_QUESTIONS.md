@@ -164,3 +164,44 @@ other applications could be accepted in between).
 **Can we proceed without it?** Yes — blocking only at accept-time is simpler and still fully
 prevents over-filling a campaign (the actual constraint that matters); it just doesn't give early
 feedback to the applicant.
+
+## Phase 3 — Social Accounts, Authentication & Analytics
+
+The full feasibility research and every decision below is written up in detail in
+`docs/SOCIAL_AUTH_AND_ANALYTICS.md` §11 — summarized here for visibility alongside the rest of
+this list.
+
+### 16. Is X sign-in/statistics worth paying for?
+
+**What needs deciding:** X's current API pricing bills $0.010 per "user read" — the exact call
+needed both to complete X sign-in and to fetch follower/following/post counts — with no free tier
+available to a newly created developer app (confirmed against X's own documentation and pricing
+page as of this writing). Nothing was built against this, per the zero-paid-services policy.
+**Why it matters:** The client explicitly asked for X sign-up and X statistics; this is the one
+place in the brief where "do it for free" and "build what was asked" turned out to conflict.
+**Can we proceed without it?** Yes — Google sign-in covers the authentication requirement for
+now, and the manual statistics submission/Admin review workflow covers the statistics requirement
+in the meantime. If the client approves the recurring cost, the architecture was built so adding
+real X OAuth is additive, not a rework.
+
+### 17. Should onboarding completion (country/region + X profile) ever block access to features?
+
+**What needs deciding:** A Creator who registers via Google starts without a country/region or X
+profile (Google doesn't provide either). Currently this is surfaced as a dismissible prompt, never
+enforced.
+**Why it matters:** Email/password registration already requires both up front — Google sign-up
+is the only path that can leave them missing, so there's a real inconsistency in how "complete" a
+Creator account is depending on how they signed up.
+**Can we proceed without it?** Yes — not gating anything is the safer default (avoids breaking an
+otherwise-working flow for a Google-registered creator); revisit if the client wants it enforced.
+
+### 18. Is a link-only "evidence" field an acceptable substitute for real file upload?
+
+**What needs deciding:** Creators submitting manual social statistics can paste a link to an
+existing public screenshot, but there's no way to upload a file directly — this project has no
+storage pipeline, and standing one up wasn't done unilaterally given the zero-paid-services
+constraint (most real options have a free tier, but picking one is a product/vendor decision, not
+an engineering default).
+**Why it matters:** Affects how easy it is for a creator to actually provide evidence.
+**Can we proceed without it?** Yes — the review workflow works fully without it; an admin can
+still ask a creator for more context via the review note field.

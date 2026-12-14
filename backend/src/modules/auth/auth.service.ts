@@ -57,7 +57,10 @@ export async function registerCreator(input: RegisterCreatorInput): Promise<Safe
 
 export async function authenticate(email: string, password: string): Promise<SafeUser | null> {
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user || !user.isActive) return null;
+  // `passwordHash` is null for accounts that only ever signed up through an
+  // external provider (Google) — there is no password to check, so this is
+  // treated the same as "wrong password," never as a bypassable gap.
+  if (!user || !user.isActive || !user.passwordHash) return null;
 
   const valid = await verifyPassword(user.passwordHash, password);
   if (!valid) return null;

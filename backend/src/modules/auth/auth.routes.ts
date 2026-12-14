@@ -3,8 +3,9 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { authRateLimit } from "../../middleware/rate-limit.js";
 import { writeAuditLog } from "../../utils/audit.js";
-import { loginSchema, registerCreatorSchema } from "./auth.schemas.js";
+import { googleSignInSchema, loginSchema, registerCreatorSchema } from "./auth.schemas.js";
 import { authenticate, registerCreator } from "./auth.service.js";
+import { findOrCreateOrLinkGoogleUser, isGoogleSignInConfigured, verifyGoogleIdToken } from "./google.service.js";
 import { prisma } from "../../db/prisma.js";
 import { acceptBrandInvitationSchema } from "../admin/invitations.schemas.js";
 import { acceptBrandInvitation, getInvitationPreview } from "../admin/invitations.service.js";
@@ -56,6 +57,52 @@ authRouter.post(
     await writeAuditLog({ actorUserId: user.id, action: "USER_LOGIN_SUCCESS", req });
 
     res.json({ user });
+  }),
+);
+
+// Public: lets the frontend show real sign-in buttons only for what's
+// actually configured/implemented, instead of a broken or fake one. See
+// docs/SOCIAL_AUTH_AND_ANALYTICS.md for the feasibility findings behind
+// X's permanently-disabled state.
+authRouter.get(
+  "/providers",
+  asyncHandler(async (_req, res) => {
+    res.json({
+      google: isGoogleSignInConfigured()
+        ? { enabled: true }
+        : { enabled: false, reason: "Google sign-in is not configured on this server yet." },
+      x: {
+        enabled: false,
+        reason:
+          "X sign-in requires a billable X API user-lookup call to identify who signed in " +
+          "(GET /2/users/me, billed as a \"user read\"/\"profile lookup\" under X's current " +
+          "pay-per-use API pricing, with no free tier available to newly created developer " +
+          "apps). Disabled under the zero-paid-services policy — see " +
+          "docs/SOCIAL_AUTH_AND_ANALYTICS.md.",
+      },
+    });
+  }),
+);
+
+authRouter.post(
+  "/google",
+  authRateLimit,
+  asyncHandler(async (req, res) => {
+    const input = googleSignInSchema.parse(req.body);
+    const identity = await verifyGoogleIdToken(input.idToken);
+    const { user, created } = await findOrCreateOrLinkGoogleUser(identity);
+
+    await regenerateSession(req);
+    req.session.userId = user.id;
+
+    await writeAuditLog({
+      actorUserId: user.id,
+      action: created ? "USER_REGISTERED" : "USER_LOGIN_SUCCESS",
+      metadata: { provider: "GOOGLE" },
+      req,
+    });
+
+    res.status(created ? 201 : 200).json({ user });
   }),
 );
 

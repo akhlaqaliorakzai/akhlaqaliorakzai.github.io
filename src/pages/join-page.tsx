@@ -1,10 +1,24 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Container } from "@/components/shared/container";
 import { Card } from "@/components/ui/card";
 import { CreatorRegisterForm } from "@/features/auth/components/creator-register-form";
+import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
+import { XSignInButton } from "@/features/auth/components/x-sign-in-button";
+import { useAuthProviders } from "@/features/auth/hooks/use-auth-providers";
+import { useAuth } from "@/app/providers/auth-provider";
+import { APP_ROUTES } from "@/constants/app-routes";
 import { ROUTES } from "@/constants/routes";
 
 export default function JoinPage() {
+  const { loginWithGoogle } = useAuth();
+  const navigate = useNavigate();
+  const providers = useAuthProviders();
+
+  async function handleGoogleCredential(idToken: string) {
+    await loginWithGoogle(idToken);
+    navigate(APP_ROUTES.creator.root, { replace: true });
+  }
+
   return (
     <div className="py-14 sm:py-20">
       <Container className="max-w-md">
@@ -21,7 +35,22 @@ export default function JoinPage() {
           </p>
         </div>
 
-        <Card className="p-6 sm:p-8">
+        <Card className="flex flex-col gap-6 p-6 sm:p-8">
+          <div className="flex flex-col gap-3">
+            <GoogleSignInButton
+              onCredential={handleGoogleCredential}
+              backendEnabled={providers?.google.enabled}
+              backendReason={providers?.google.reason}
+            />
+            <XSignInButton reason={providers?.x.reason} />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-border-subtle" />
+            <span className="text-xs text-muted-foreground">or sign up with email</span>
+            <div className="h-px flex-1 bg-border-subtle" />
+          </div>
+
           <CreatorRegisterForm />
         </Card>
 

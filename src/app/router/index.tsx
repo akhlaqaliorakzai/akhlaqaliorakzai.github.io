@@ -24,6 +24,7 @@ const NotFoundPage = lazy(() => import("@/pages/not-found-page"));
 
 const CreatorOverviewPage = lazy(() => import("@/pages/creator/creator-overview-page"));
 const CreatorProfilePage = lazy(() => import("@/pages/creator/creator-profile-page"));
+const CreatorAnalyticsPage = lazy(() => import("@/pages/creator/creator-analytics-page"));
 const CreatorCampaignsPage = lazy(() => import("@/pages/creator/creator-campaigns-page"));
 const CreatorCampaignDetailPage = lazy(() => import("@/pages/creator/creator-campaign-detail-page"));
 const CreatorEarningsPage = lazy(() => import("@/pages/creator/creator-earnings-page"));
@@ -44,6 +45,7 @@ const AdminCampaignNewPage = lazy(() => import("@/pages/admin/admin-campaign-new
 const AdminCampaignDetailPage = lazy(() => import("@/pages/admin/admin-campaign-detail-page"));
 const AdminCampaignEditPage = lazy(() => import("@/pages/admin/admin-campaign-edit-page"));
 const AdminSubmissionsPage = lazy(() => import("@/pages/admin/admin-submissions-page"));
+const AdminSocialMetricsPage = lazy(() => import("@/pages/admin/admin-social-metrics-page"));
 const AdminReferralsPage = lazy(() => import("@/pages/admin/admin-referrals-page"));
 const AdminPayoutsPage = lazy(() => import("@/pages/admin/admin-payouts-page"));
 const AdminSuccessStoriesPage = lazy(() => import("@/pages/admin/admin-success-stories-page"));
@@ -83,6 +85,7 @@ export const router = createBrowserRouter(
           children: [
             { index: true, element: withSuspense(<CreatorOverviewPage />) },
             { path: "profile", element: withSuspense(<CreatorProfilePage />) },
+            { path: "analytics", element: withSuspense(<CreatorAnalyticsPage />) },
             { path: "campaigns", element: withSuspense(<CreatorCampaignsPage />) },
             { path: "campaigns/:id", element: withSuspense(<CreatorCampaignDetailPage />) },
             { path: "earnings", element: withSuspense(<CreatorEarningsPage />) },
@@ -113,6 +116,7 @@ export const router = createBrowserRouter(
             { path: "campaigns/:id", element: withSuspense(<AdminCampaignDetailPage />) },
             { path: "campaigns/:id/edit", element: withSuspense(<AdminCampaignEditPage />) },
             { path: "submissions", element: withSuspense(<AdminSubmissionsPage />) },
+            { path: "social-metrics", element: withSuspense(<AdminSocialMetricsPage />) },
             { path: "referrals", element: withSuspense(<AdminReferralsPage />) },
             { path: "payouts", element: withSuspense(<AdminPayoutsPage />) },
             { path: "success-stories", element: withSuspense(<AdminSuccessStoriesPage />) },

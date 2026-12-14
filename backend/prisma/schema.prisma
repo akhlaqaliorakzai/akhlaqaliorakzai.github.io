@@ -30,12 +30,46 @@ enum SocialPlatform {
 }
 
 /// Tracks exactly what the system can honestly claim about a social
-/// account. `CONNECTED`/`VERIFIED` exist for future phases (OAuth) — no
-/// code in Phase 1 ever sets anything other than PROFILE_SUBMITTED.
+/// account. Only `PROFILE_SUBMITTED` and `SELF_REPORTED` are ever set as of
+/// Phase 3 (a creator typing in a URL, or submitting metrics manually for
+/// admin review). `OAUTH_CONNECTED`/`OWNERSHIP_VERIFIED`/
+/// `METRICS_API_VERIFIED` exist for a future phase where a platform's OAuth
+/// (e.g. X, if the client later approves its paid API) actually connects —
+/// see docs/SOCIAL_AUTH_AND_ANALYTICS.md. No code anywhere sets those three
+/// yet; do not infer a working OAuth connection from their mere existence
+/// in this enum.
 enum SocialAccountStatus {
   PROFILE_SUBMITTED
-  CONNECTED
-  VERIFIED
+  SELF_REPORTED
+  OAUTH_CONNECTED
+  OWNERSHIP_VERIFIED
+  METRICS_API_VERIFIED
+}
+
+/// External identity providers a Creator can sign up/in with, in addition
+/// to email+password. Deliberately Creator-only — see User model and
+/// docs/SOCIAL_AUTH_AND_ANALYTICS.md for why this can never create an
+/// Admin or Brand account. `X` is NOT a member here: X sign-in was
+/// researched and found to require a billable API call with no free tier
+/// (see that doc) and was never implemented, so there is nothing to model
+/// yet. Adding a real provider later is additive (new enum value + table
+/// rows), not a restructure.
+enum AuthProvider {
+  GOOGLE
+}
+
+/// Where a creator's social metric numbers came from. `API_VERIFIED` exists
+/// for forward-compatibility with a future official, genuinely free (or
+/// client-approved paid) metrics API; nothing in Phase 3 ever sets it.
+enum SocialMetricSource {
+  SELF_REPORTED
+  API_VERIFIED
+}
+
+enum MetricReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum InvitationStatus {
@@ -67,6 +101,9 @@ enum AuditAction {
   SUBMISSION_CREATED
   SUBMISSION_RESUBMITTED
   SUBMISSION_REVIEWED
+  EXTERNAL_ACCOUNT_LINKED
+  SOCIAL_METRIC_SUBMITTED
+  SOCIAL_METRIC_REVIEWED
 }
 
 /// Campaigns are admin-created and admin-operated (Creator League's internal
@@ -124,7 +161,13 @@ enum ReviewDecision {
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
-  passwordHash String
+  /// Nullable because a Creator who registers via Google (see
+  /// docs/SOCIAL_AUTH_AND_ANALYTICS.md) has no password at all — not an
+  /// empty one. `authenticate()` in auth.service.ts treats a null hash as
+  /// "password login not available for this account," never as an open
+  /// door. A user can always exist with a password, an external account,
+  /// or both.
+  passwordHash String?
   role         Role
 
   /// Only meaningful for role = ADMIN. Empty = full admin access (today's
@@ -141,13 +184,43 @@ model User {
   brandProfile      BrandProfile?
   sentInvitations   BrandInvitation[] @relation("InvitationsSent")
   auditLogsAsActor  AuditLog[]        @relation("AuditActor")
+  externalAccounts  ExternalAuthAccount[]
 
   campaignsCreated      Campaign[]             @relation("CampaignsCreated")
   applicationsReviewed  CampaignApplication[]   @relation("ApplicationsReviewed")
   participantsAssigned  CampaignParticipant[]   @relation("ParticipantsAssigned")
   submissionReviews     SubmissionReview[]      @relation("SubmissionReviewer")
+  socialMetricReviews   SocialMetricSubmission[] @relation("SocialMetricReviewer")
 
   @@index([role])
+}
+
+/// One row per (provider, external account) a User has signed in with.
+/// Deliberately a separate table from User rather than columns on User —
+/// this is what lets a Creator eventually have more than one linked
+/// provider, and keeps provider-specific data (providerUserId, the email
+/// Google/etc reported at link time) from polluting the core User model.
+/// Only ever created by the Google sign-in flow in Phase 3; never by
+/// anything that creates an Admin or Brand (see
+/// docs/SOCIAL_AUTH_AND_ANALYTICS.md).
+model ExternalAuthAccount {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       AuthProvider
+  /// The provider's stable subject identifier (Google's `sub` claim) —
+  /// never the user's email, because emails can change on the provider's
+  /// side; this is the actual uniqueness anchor.
+  providerUserId String
+  /// The email the provider reported at link time, kept only for support/
+  /// audit visibility — never used as the lookup key for authentication.
+  email          String
+  createdAt      DateTime     @default(now())
+
+  /// The actual constraint preventing the same external identity from
+  /// being linked to two different Users.
+  @@unique([provider, providerUserId])
+  @@index([userId])
 }
 
 /// Mirrors the table connect-pg-simple expects (sid/sess/expire). Modeled
@@ -167,7 +240,13 @@ model CreatorProfile {
   userId        String   @unique
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   displayName   String
-  countryRegion String
+  /// Nullable: a Creator who registers via Google has no country/region yet
+  /// (Google doesn't provide it) — the account exists, but onboarding is
+  /// incomplete until they fill this in. Email/password registration still
+  /// requires it up front (unchanged, enforced by auth.schemas.ts), so this
+  /// is only ever null for a Google-first account. See "onboardingComplete"
+  /// in creators.routes.ts for how this is surfaced to the frontend.
+  countryRegion String?
   bio           String   @default("")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -185,10 +264,55 @@ model CreatorSocialAccount {
   profileUrl       String
   isRequired       Boolean             @default(false)
   status           SocialAccountStatus @default(PROFILE_SUBMITTED)
+  /// Only ever set once a real OAuth connection to this platform exists
+  /// (none does yet in Phase 3 — X OAuth was researched and found to
+  /// require a billable call, see docs/SOCIAL_AUTH_AND_ANALYTICS.md).
+  /// Nullable and unused today; present so the schema doesn't need
+  /// reshaping if/when a platform connection is actually activated.
+  platformUserId   String?
+  lastSyncedAt     DateTime?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
+  metricSubmissions SocialMetricSubmission[]
+
   @@unique([creatorProfileId, platform])
+}
+
+/// A creator's manually-entered statistics for one social account, pending
+/// (or already given) Admin review. This is the "transparent manual
+/// statistics submission workflow" from docs/SOCIAL_AUTH_AND_ANALYTICS.md
+/// §9 — it exists specifically because no platform's free API tier gives
+/// us real numbers to sync automatically. Every row here is honestly
+/// labelled `SELF_REPORTED` (never silently presented as verified), and an
+/// Admin decision (`status`) never retroactively changes `source` — an
+/// admin-approved self-reported number is still self-reported data that an
+/// admin found credible, not a fact the system independently confirmed.
+model SocialMetricSubmission {
+  id               String              @id @default(uuid())
+  socialAccountId  String
+  socialAccount    CreatorSocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+
+  followerCount    Int?
+  followingCount   Int?
+  postCount        Int?
+  /// Optional link to publicly-hosted evidence (e.g. a screenshot the
+  /// creator has already uploaded somewhere) — this project has no file
+  /// upload/storage pipeline of its own (see docs/SOCIAL_AUTH_AND_ANALYTICS.md),
+  /// so this is a URL field, not a file upload.
+  evidenceUrl      String?
+  source           SocialMetricSource  @default(SELF_REPORTED)
+  status           MetricReviewStatus  @default(PENDING)
+
+  reviewedByUserId String?
+  reviewer         User?               @relation("SocialMetricReviewer", fields: [reviewedByUserId], references: [id])
+  reviewNote       String?
+  reviewedAt       DateTime?
+
+  createdAt        DateTime            @default(now())
+
+  @@index([socialAccountId])
+  @@index([status])
 }
 
 model BrandProfile {

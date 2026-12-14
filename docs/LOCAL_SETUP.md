@@ -69,6 +69,25 @@ npm run dev
 
 It listens on `http://localhost:4000` (`PORT` in `.env`).
 
+### Optional: Sign in with Google (Creator accounts only)
+
+Entirely free — no billing account, no paid tier. See `docs/SOCIAL_AUTH_AND_ANALYTICS.md` for the
+full feasibility write-up (including why X sign-in is *not* set up the same way).
+
+1. Go to https://console.cloud.google.com/auth/clients and create/select a project.
+2. **Create client** → Application type **Web application**.
+3. Under **Authorized JavaScript origins**, add `http://localhost:5173` (and your real production
+   frontend origin, later).
+4. Copy the generated Client ID.
+5. Set it as `GOOGLE_CLIENT_ID` in `backend/.env` **and** as `VITE_GOOGLE_CLIENT_ID` in the
+   frontend's `.env.local` (same value both places — it's a public identifier, not a secret).
+6. Restart both dev servers. `GET /api/auth/providers` should now report `google.enabled: true`,
+   and the Sign in with Google button on `/login` and `/join` renders instead of showing a
+   "not configured" message.
+
+Leaving this unset is fine — everything else in the app works without it; the button just shows a
+clear explanatory message instead of rendering.
+
 ## 4. Frontend setup
 
 In a separate terminal, from the repo root:

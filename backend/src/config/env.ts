@@ -7,6 +7,13 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
   CSRF_SECRET: z.string().min(32, "CSRF_SECRET must be at least 32 characters"),
   FRONTEND_ORIGIN: z.string().url("FRONTEND_ORIGIN must be a valid URL"),
+
+  /// Optional, unlike the secrets above — Google sign-in is a feature that
+  /// can be absent entirely (see docs/SOCIAL_AUTH_AND_ANALYTICS.md). When
+  /// unset, GET /api/auth/providers reports it disabled and POST
+  /// /api/auth/google returns a clear 503 rather than the server failing
+  /// to start or silently trusting an unconfigured client.
+  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
 });
 
 /**

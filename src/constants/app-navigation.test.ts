@@ -3,11 +3,12 @@ import { PORTAL_NAV_ITEMS, PORTAL_ROOT } from "@/constants/app-navigation";
 import { APP_ROUTES } from "@/constants/app-routes";
 
 describe("PORTAL_NAV_ITEMS", () => {
-  it("gives the creator role exactly the 7 documented routes", () => {
+  it("gives the creator role exactly the 8 documented routes", () => {
     const paths = PORTAL_NAV_ITEMS.creator.map((item) => item.path);
     expect(paths).toEqual([
       APP_ROUTES.creator.root,
       APP_ROUTES.creator.profile,
+      APP_ROUTES.creator.analytics,
       APP_ROUTES.creator.campaigns,
       APP_ROUTES.creator.earnings,
       APP_ROUTES.creator.referrals,
@@ -24,13 +25,14 @@ describe("PORTAL_NAV_ITEMS", () => {
     ]);
   });
 
-  it("gives the admin role exactly the 9 documented routes", () => {
+  it("gives the admin role exactly the 10 documented routes", () => {
     expect(PORTAL_NAV_ITEMS.admin.map((item) => item.path)).toEqual([
       APP_ROUTES.admin.root,
       APP_ROUTES.admin.creators,
       APP_ROUTES.admin.brands,
       APP_ROUTES.admin.campaigns,
       APP_ROUTES.admin.submissions,
+      APP_ROUTES.admin.socialMetrics,
       APP_ROUTES.admin.referrals,
       APP_ROUTES.admin.payouts,
       APP_ROUTES.admin.successStories,

@@ -40,3 +40,9 @@ export const loginSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+
+export const googleSignInSchema = z.object({
+  idToken: z.string().min(10, "Missing Google ID token"),
+});
+
+export type GoogleSignInInput = z.infer<typeof googleSignInSchema>;

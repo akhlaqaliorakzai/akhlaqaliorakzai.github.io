@@ -12,6 +12,7 @@ import { adminRouter } from "./modules/admin/admin.routes.js";
 import { adminCampaignsRouter } from "./modules/campaigns/admin-campaigns.routes.js";
 import { creatorCampaignsRouter } from "./modules/campaigns/creator-campaigns.routes.js";
 import { brandCampaignsRouter } from "./modules/campaigns/brand-campaigns.routes.js";
+import { adminSocialMetricsRouter } from "./modules/social/admin-social-metrics.routes.js";
 
 export function createApp() {
   const app = express();
@@ -41,6 +42,7 @@ export function createApp() {
   app.use("/api/brands/campaigns", brandCampaignsRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/admin/campaigns", adminCampaignsRouter);
+  app.use("/api/admin/social-metrics", adminSocialMetricsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found." });

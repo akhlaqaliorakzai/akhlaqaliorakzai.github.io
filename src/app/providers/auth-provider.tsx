@@ -21,6 +21,7 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterCreatorInput) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   acceptInvitation: (token: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -64,6 +65,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSession(result);
   }, []);
 
+  const loginWithGoogle = React.useCallback(async (idToken: string) => {
+    const result = await authService.google(idToken);
+    setSession(result);
+  }, []);
+
   const acceptInvitation = React.useCallback(async (token: string, password: string) => {
     const result = await authService.acceptInvitation(token, password);
     setSession(result);
@@ -78,8 +84,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = React.useMemo(
-    () => ({ session, isLoading, login, register, acceptInvitation, logout }),
-    [session, isLoading, login, register, acceptInvitation, logout],
+    () => ({ session, isLoading, login, register, loginWithGoogle, acceptInvitation, logout }),
+    [session, isLoading, login, register, loginWithGoogle, acceptInvitation, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

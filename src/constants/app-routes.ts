@@ -11,6 +11,7 @@ export const APP_ROUTES = {
   creator: {
     root: "/app/creator",
     profile: "/app/creator/profile",
+    analytics: "/app/creator/analytics",
     campaigns: "/app/creator/campaigns",
     campaignDetail: (id: string) => `/app/creator/campaigns/${id}`,
     earnings: "/app/creator/earnings",
@@ -35,6 +36,7 @@ export const APP_ROUTES = {
     campaignDetail: (id: string) => `/app/admin/campaigns/${id}`,
     campaignEdit: (id: string) => `/app/admin/campaigns/${id}/edit`,
     submissions: "/app/admin/submissions",
+    socialMetrics: "/app/admin/social-metrics",
     referrals: "/app/admin/referrals",
     payouts: "/app/admin/payouts",
     successStories: "/app/admin/success-stories",

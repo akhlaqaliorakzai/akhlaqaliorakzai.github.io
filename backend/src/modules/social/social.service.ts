@@ -1,0 +1,193 @@
+import type { Prisma, SocialPlatform } from "@prisma/client";
+import { prisma } from "../../db/prisma.js";
+import { HttpError } from "../../middleware/error-handler.js";
+import { writeAuditLog } from "../../utils/audit.js";
+import type { ListSocialMetricsQuery, SubmitSocialMetricsInput } from "./social.schemas.js";
+
+/**
+ * Create or update a creator's own social profile link for one platform.
+ * `isRequired` is derived (true only for X, matching registration's rule
+ * — see auth.service.ts#registerCreator) rather than accepted from the
+ * client, so a creator can never mark their own account "required" or
+ * not.
+ */
+export async function upsertSocialAccount(creatorProfileId: string, platform: SocialPlatform, profileUrl: string) {
+  return prisma.creatorSocialAccount.upsert({
+    where: { creatorProfileId_platform: { creatorProfileId, platform } },
+    create: { creatorProfileId, platform, profileUrl, isRequired: platform === "X" },
+    update: { profileUrl },
+  });
+}
+
+export async function listOwnSocialAccounts(creatorProfileId: string) {
+  return prisma.creatorSocialAccount.findMany({
+    where: { creatorProfileId },
+    include: {
+      metricSubmissions: {
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+async function getOwnSocialAccountOrThrow(creatorProfileId: string, platform: SocialPlatform) {
+  const account = await prisma.creatorSocialAccount.findUnique({
+    where: { creatorProfileId_platform: { creatorProfileId, platform } },
+  });
+  if (!account) {
+    throw new HttpError(404, "Add a profile URL for this platform before submitting statistics.");
+  }
+  return account;
+}
+
+export async function submitSocialMetrics(
+  creatorProfileId: string,
+  platform: SocialPlatform,
+  input: SubmitSocialMetricsInput,
+  actorUserId: string,
+) {
+  const account = await getOwnSocialAccountOrThrow(creatorProfileId, platform);
+
+  const submission = await prisma.socialMetricSubmission.create({
+    data: {
+      socialAccountId: account.id,
+      followerCount: input.followerCount,
+      followingCount: input.followingCount,
+      postCount: input.postCount,
+      evidenceUrl: input.evidenceUrl,
+      // `source` always defaults to SELF_REPORTED (schema default) — there
+      // is no path in this phase that sets API_VERIFIED, because no
+      // platform's free API tier gives us real numbers (see
+      // docs/SOCIAL_AUTH_AND_ANALYTICS.md).
+    },
+  });
+
+  await writeAuditLog({
+    actorUserId,
+    action: "SOCIAL_METRIC_SUBMITTED",
+    targetType: "SocialMetricSubmission",
+    targetId: submission.id,
+    metadata: { platform },
+  });
+
+  return submission;
+}
+
+/** Only ever the creator's own account's submissions — never another creator's. */
+export async function listOwnMetricSubmissions(creatorProfileId: string, platform: SocialPlatform) {
+  const account = await getOwnSocialAccountOrThrow(creatorProfileId, platform);
+  return prisma.socialMetricSubmission.findMany({
+    where: { socialAccountId: account.id },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+/**
+ * The most recent *approved* submission per social account, for the
+ * analytics page. Deliberately not "the most recent submission regardless
+ * of status" — a rejected or still-pending number must never be presented
+ * as the creator's current statistic.
+ */
+export async function getLatestApprovedMetricsForCreator(creatorProfileId: string) {
+  const accounts = await prisma.creatorSocialAccount.findMany({
+    where: { creatorProfileId },
+    include: {
+      metricSubmissions: {
+        where: { status: "APPROVED" },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+    },
+  });
+
+  return accounts.map((account) => ({
+    platform: account.platform,
+    profileUrl: account.profileUrl,
+    status: account.status,
+    latestApproved: account.metricSubmissions[0] ?? null,
+  }));
+}
+
+export interface ListSocialMetricsFilters extends ListSocialMetricsQuery {
+  platform?: SocialPlatform;
+}
+
+/** Admin-only: every creator's submissions, for the review queue. */
+export async function listSocialMetricSubmissionsForAdmin(filters: ListSocialMetricsFilters) {
+  const where: Prisma.SocialMetricSubmissionWhereInput = {
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.platform ? { socialAccount: { platform: filters.platform } } : {}),
+  };
+
+  const [items, total] = await prisma.$transaction([
+    prisma.socialMetricSubmission.findMany({
+      where,
+      include: {
+        socialAccount: {
+          select: {
+            platform: true,
+            profileUrl: true,
+            creatorProfile: { select: { id: true, displayName: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: (filters.page - 1) * filters.pageSize,
+      take: filters.pageSize,
+    }),
+    prisma.socialMetricSubmission.count({ where }),
+  ]);
+
+  return {
+    items,
+    page: filters.page,
+    pageSize: filters.pageSize,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / filters.pageSize)),
+  };
+}
+
+export async function reviewSocialMetricSubmission(
+  submissionId: string,
+  decision: "APPROVED" | "REJECTED",
+  reviewNote: string | undefined,
+  reviewerUserId: string,
+) {
+  const submission = await prisma.socialMetricSubmission.findUnique({ where: { id: submissionId } });
+  if (!submission) throw new HttpError(404, "Submission not found.");
+  if (submission.status !== "PENDING") {
+    throw new HttpError(409, "This submission has already been reviewed.");
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const result = await tx.socialMetricSubmission.update({
+      where: { id: submissionId },
+      data: { status: decision, reviewedByUserId: reviewerUserId, reviewNote, reviewedAt: new Date() },
+    });
+
+    if (decision === "APPROVED") {
+      // Reflects "this account now has credible, admin-reviewed
+      // self-reported numbers" — still honestly SELF_REPORTED, never
+      // promoted to an API-verified status an admin's judgment call can't
+      // actually back up.
+      await tx.creatorSocialAccount.update({
+        where: { id: submission.socialAccountId },
+        data: { status: "SELF_REPORTED" },
+      });
+    }
+
+    return result;
+  });
+
+  await writeAuditLog({
+    actorUserId: reviewerUserId,
+    action: "SOCIAL_METRIC_REVIEWED",
+    targetType: "SocialMetricSubmission",
+    targetId: submissionId,
+    metadata: { decision },
+  });
+
+  return updated;
+}

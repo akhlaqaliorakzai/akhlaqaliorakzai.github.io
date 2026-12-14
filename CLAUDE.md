@@ -35,6 +35,18 @@ far. Full picture in `docs/`: `PROJECT_AUDIT.md`, `PRODUCT_REQUIREMENTS.md`,
 `SECURITY_AND_PRIVACY.md`, `IMPLEMENTATION_ROADMAP.md`, `OPEN_CLIENT_QUESTIONS.md`,
 `CAMPAIGN_SYSTEM.md`.
 
+**Sign in with Google is real** (Phase 3 — see `docs/SOCIAL_AUTH_AND_ANALYTICS.md` for the full
+write-up, including the feasibility research behind it): Creator accounts can register/log in via
+Google Identity Services, with the ID token independently verified server-side
+(`google-auth-library`) and secure account-linking rules that can never create or sign into an
+Admin or Brand account. **X sign-in and X statistics were researched and deliberately NOT
+implemented** — both require a billable X API call with no free tier available to this app, which
+the zero-paid-services policy rules out; `GET /api/auth/providers` and the frontend's
+`XSignInButton` surface this honestly (a real disabled state, not a fake button) rather than
+hiding it. In X's place, creators can submit social statistics manually for Admin review
+(`src/features/social/`, `backend/src/modules/social/`) — every number is clearly labelled
+self-reported, never presented as automatically verified.
+
 ## Commands
 
 ```bash
@@ -121,9 +133,11 @@ own portal root (or `/login` if unauthenticated).
 `GET /api/auth/me` against the httpOnly session cookie the backend set at login. `session.role`
 always comes from whatever the backend decided from its own database; there is no code path
 anywhere in the frontend that reads a role out of anything the client itself sent.
-`/login` is a real email+password form; `/join` is real creator registration; brands are
-onboarded via `/accept-invite/:token` (admin-generated invitation link — see
-`docs/LOCAL_SETUP.md`). **Still true regardless:** `RouteGuard`/`AppLayout` are a UI convenience,
+`/login` is a real email+password form (now also offering **Sign in with Google**, Creator-only —
+see `docs/SOCIAL_AUTH_AND_ANALYTICS.md`); `/join` is real creator registration (same Google option,
+plus a permanently-disabled, honestly-labelled X button); brands are onboarded via
+`/accept-invite/:token` (admin-generated invitation link — see `docs/LOCAL_SETUP.md`). **Still
+true regardless:** `RouteGuard`/`AppLayout` are a UI convenience,
 not a security boundary — every backend endpoint independently re-checks role/ownership from the
 session (see `backend/src/middleware/require-auth.ts`, `require-role.ts`, and
 `docs/SECURITY_AND_PRIVACY.md`); nothing about a working-looking frontend guard should be taken
@@ -131,14 +145,16 @@ as proof an endpoint is actually protected.
 
 Per-role nav items and routes are centralized the same way the public site does it:
 `src/constants/app-routes.ts` (`APP_ROUTES`) and `src/constants/app-navigation.ts`
-(`PORTAL_NAV_ITEMS`, `PORTAL_ROOT`, one array per `Role`). The 23 portal pages under
+(`PORTAL_NAV_ITEMS`, `PORTAL_ROOT`, one array per `Role`). The 25 portal pages under
 `src/pages/{creator,brand,admin}/` are a mix: campaign-related pages (`overview`, `campaigns`,
 `campaigns/:id`, `campaigns/new`, `campaigns/:id/edit`, `submissions`) are real, backed by the
-Phase 2 campaign management system (`docs/CAMPAIGN_SYSTEM.md`). The rest (`earnings`, `wallet`,
-`referrals`, `impact-card`, admin `creators`/`brands`/`payouts`/`success-stories`/`support`) are
-still routed, role-guarded placeholders, each rendering the shared `PortalPlaceholder` component
-(`src/components/shared/portal-placeholder.tsx`) with page-specific copy, to be replaced
-individually as later roadmap phases land. Don't confuse this shared placeholder with
+Phase 2 campaign management system (`docs/CAMPAIGN_SYSTEM.md`); the creator `profile` and new
+`analytics` pages plus the new admin `social-metrics` page are real, backed by Phase 3
+(`docs/SOCIAL_AUTH_AND_ANALYTICS.md`). The rest (`earnings`, `wallet`, `referrals`,
+`impact-card`, admin `creators`/`brands`/`payouts`/`success-stories`/`support`, brand `profile`)
+are still routed, role-guarded placeholders, each rendering the shared `PortalPlaceholder`
+component (`src/components/shared/portal-placeholder.tsx`) with page-specific copy, to be
+replaced individually as later roadmap phases land. Don't confuse this shared placeholder with
 `EmptyState` (used for "no search results" inside an already-working feature) — they solve
 different problems.
 
@@ -157,26 +173,37 @@ src/
     navigation/   Navbar, MobileNav (public), PortalSidebar (authenticated shell)
     sections/     homepage-only section components (one file per HOME_SECTIONS entry)
   features/
-    auth/         login/register/accept-invitation Zod schemas + CreatorRegisterForm
+    auth/         login/register/accept-invitation Zod schemas + CreatorRegisterForm, plus Phase 3's
+                  GoogleSignInButton, XSignInButton (permanently disabled), useAuthProviders hook
     projects/     ProjectCard, filters, application dialog + its Zod schema, useProjects hook
     creators/     CreatorRow, useShortlist (localStorage), useCreators hook
     campaigns/    public-site brand/creator intake forms + Zod schemas (the /start-campaign lead form — distinct from campaign-management below)
     campaign-management/  real Phase 2 campaign system UI: status/application/submission badges,
                   shared create/edit CampaignForm, per-role panels under components/{admin,creator,brand}/
+    social/       real Phase 3 social-account/statistics UI: profile edit form, onboarding banner,
+                  per-platform SocialAccountCard (profile URL + manual metrics submission/history),
+                  MetricsTrendChart, AdminSocialMetricsPanel (review queue) — see
+                  docs/SOCIAL_AUTH_AND_ANALYTICS.md
     tracking/     PerformanceAreaChart (Recharts), StatTile, CreatorPerformanceTable, ApprovalHistory
     pricing/      PricingCard
     faq/          FaqAccordion
   pages/          one file per route, composed from features/sections — kept thin
-    creator/      campaigns/campaigns:id/overview are real (Phase 2); profile/earnings/referrals/wallet/impact-card are placeholders
+    creator/      campaigns/campaigns:id/overview (Phase 2) and profile/analytics (Phase 3) are
+                  real; earnings/referrals/wallet/impact-card are placeholders
     brand/        campaigns/campaigns:id/overview are real (Phase 2); profile is a placeholder
-    admin/        campaigns*/submissions/overview are real (Phase 2); creators/brands/referrals/payouts/success-stories/support are placeholders
+    admin/        campaigns*/submissions/overview (Phase 2) and social-metrics (Phase 3) are real;
+                  creators/brands/referrals/payouts/success-stories/support are placeholders
   data/           static mock datasets (projects, creators, tracking, pricing, faq, stats)
   services/       async "repository" functions wrapping data/ (see below), plus
-                  api-client.ts (real fetch wrapper: credentials+CSRF, see backend/) and
-                  auth.service.ts (real calls to backend/src/modules/auth)
+                  api-client.ts (real fetch wrapper: credentials+CSRF, see backend/),
+                  auth.service.ts (real calls to backend/src/modules/auth, incl. Google sign-in),
+                  creator-profile.service.ts / admin-social-metrics.service.ts (Phase 3)
   types/          shared domain interfaces (Project, Creator, CampaignOverview, PricingPlan,
-                  FaqItem, auth.ts: Role/Session)
-  hooks/          cross-cutting hooks (use-section-nav, use-active-section, use-local-storage, ...)
+                  FaqItem, auth.ts: Role/Session) plus campaign-management.ts and social.ts
+                  (both real-backend-model types, deliberately excluded from this barrel — see
+                  each file's own header comment for why)
+  hooks/          cross-cutting hooks (use-section-nav, use-active-section, use-local-storage,
+                  use-google-identity-script, ...)
   constants/      routes, sections, navigation, app-routes, app-navigation, platform→icon map,
                   status→badge-variant maps
   utils/          cn (clsx+tailwind-merge), format (numbers/dates), scroll, color (avatar gradients)
@@ -212,11 +239,13 @@ HMAC double-submit CSRF scheme (`backend/src/middleware/csrf.ts`) that works eve
 pre-login requests. No path aliases in backend TS config — Node's `NodeNext` module resolution
 doesn't rewrite them at runtime, so backend imports are always relative with explicit `.js`
 extensions (even though the source files are `.ts`); don't reintroduce `@/*` there without also
-adding a path-rewriting build step. `backend/prisma/migrations/` is hand-authored SQL for both
-the initial auth schema and the Phase 2 campaign-management schema (see the comment at the top of
-each migration file for why — a sandbox-specific constraint, not a recommendation) — on a normal
-machine, `prisma migrate dev` generates these normally; treat the existing migrations as the
-committed baseline, not something to regenerate.
+adding a path-rewriting build step. `backend/prisma/migrations/` is hand-authored SQL for the
+initial auth schema, the Phase 2 campaign-management schema, and the Phase 3 social-auth/metrics
+schema (see the comment at the top of each migration file for why — a sandbox-specific
+constraint, not a recommendation) — on a normal machine, `prisma migrate dev` generates these
+normally; treat the existing migrations as the committed baseline, not something to regenerate.
+Also now depends on `google-auth-library` (official, free, open-source — verifies Google ID
+tokens server-side; see `docs/SOCIAL_AUTH_AND_ANALYTICS.md`).
 
 ### Design system
 
@@ -262,12 +291,14 @@ Components in `components/ui/` follow shadcn/ui conventions (Radix primitives + 
 
 ## Known limitations
 
-- Test coverage: frontend route/role-isolation + auth provider (17 tests, unchanged since
-  Phase 1 — no new RTL tests were added for the Phase 2 campaign screens; see
-  `docs/CAMPAIGN_SYSTEM.md` §10), backend auth + authorization + brand-invitation + full campaign
-  management (CRUD, lifecycle, applications, participants, deliverables, submissions, reviews,
-  dashboards, cross-role/cross-tenant isolation) against a real Postgres test database (85 tests,
-  via Supertest — see `backend/tests/`). Does not yet cover the original public-site features
+- Test coverage: frontend route/role-isolation + auth provider (17 tests — two pre-existing
+  nav-item-count assertions were updated for Phase 3's two new real nav items, but no new RTL
+  tests were added for the Phase 2/3 screens themselves; see `docs/CAMPAIGN_SYSTEM.md` §10 and
+  `docs/SOCIAL_AUTH_AND_ANALYTICS.md` §10), backend auth + authorization + brand-invitation + full
+  campaign management + Google sign-in/account-linking + social-metrics submission/review (115
+  tests, via Supertest, against a real Postgres test database — see `backend/tests/`;
+  `google-auth-library` is mocked, so no test ever makes a real network call to Google, and none
+  calls X at all since no X code exists). Does not yet cover the original public-site features
   (projects/creators/tracking/etc.) — those are still only verified by build/lint/manual browsing.
 - Browser-level UI verification (console errors, visual rendering, click-through nav flows) could
   not be completed in this sandboxed environment — Playwright's Chromium download stalled with no
