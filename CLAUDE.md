@@ -12,10 +12,20 @@ directory, campaign tracking dashboard, and the campaign intake form. The client
 reference is `docs/client-reference.pdf` (six screenshots of the "Creator League" concept) — do
 not delete or overwrite it.
 
-This phase is frontend-only: every interaction uses mock data and local/browser state
-(`localStorage` for shortlists, in-memory service calls for everything else). There is no real
-backend, database, auth, payment, or blockchain integration — see "Backend readiness" below for
-how the service layer is structured to make adding one later straightforward.
+The original public marketing site (homepage, projects marketplace, creator directory, tracking
+preview, campaign intake) is still frontend-only: mock data and local/browser state
+(`localStorage` for shortlists, in-memory service calls). See "Backend readiness" below for how
+that service layer is structured.
+
+**A real backend now exists** (`backend/` — Express + TypeScript + PostgreSQL + Prisma), and it
+backs **real authentication** (creator registration, login/logout, admin-invited brand
+onboarding, server-side session cookies) for the `/app/*` Creator/Brand/Admin portals — see
+"Authenticated app shell" below and `docs/BACKEND_ARCHITECTURE_DECISION.md` /
+`docs/LOCAL_SETUP.md`. The portal *content* pages (campaigns, earnings, wallet, admin management
+screens, etc.) are still placeholders — only accounts/auth/roles are real so far. Full picture in
+`docs/`: `PROJECT_AUDIT.md`, `PRODUCT_REQUIREMENTS.md`, `SYSTEM_ARCHITECTURE.md`, `DATA_MODEL.md`,
+`INTEGRATION_FEASIBILITY.md`, `SECURITY_AND_PRIVACY.md`, `IMPLEMENTATION_ROADMAP.md`,
+`OPEN_CLIENT_QUESTIONS.md`.
 
 ## Commands
 
@@ -26,9 +36,15 @@ npm run build        # tsc -b (typecheck) then vite build to dist/
 npm run typecheck     # tsc -b --noEmit, no bundling
 npm run lint         # eslint .
 npm run preview      # serve the production build locally
+npm run test        # vitest run (one-shot)
+npm run test:watch    # vitest, watch mode
 ```
 
-There is no test runner configured in this project — don't assume one when asked to "run tests".
+Tests live next to the file they cover (`*.test.ts(x)`), run via Vitest + React Testing Library
+(`vitest.config.ts` merges into `vite.config.ts`; setup file at `src/test/setup.ts` registers
+RTL's `afterEach(cleanup)` manually since `globals: true` is intentionally off — import
+`describe`/`it`/`expect`/etc. from `"vitest"` explicitly in new test files, don't assume they're
+ambient).
 
 ## Architecture
 
@@ -79,17 +95,57 @@ generic "scroll to top on route change" reset).
 Navbar + `<Outlet />` + Footer + Sonner `<Toaster>` + `ScrollManager`. All pages are lazy-loaded
 (`React.lazy` + `Suspense`) behind `PageLoader`.
 
+### Authenticated app shell (`/app/*`)
+
+A second, separate top-level route tree (sibling to the `RootLayout` tree, not nested inside
+it) renders `AppLayout` (`src/app/layouts/app-layout.tsx`) for everything under `/app` — a
+role-aware sidebar/topbar shell, distinct from the public marketing navbar. Three role branches
+hang off it (`/app/creator/*`, `/app/brand/*`, `/app/admin/*`), each gated by `RouteGuard`
+(`src/app/layouts/route-guard.tsx`), a pathless layout route that renders its children via
+`<Outlet/>` only if the current session's role matches, otherwise redirects to
+`/app/unauthorized`. `/app` itself has no page — `AppIndexRedirect` sends the visitor to their
+own portal root (or `/login` if unauthenticated).
+
+**`AuthProvider` (`src/app/providers/auth-provider.tsx`) is backed by the real `backend/` API.**
+`useAuth()` holds only `{ id, email, role }` in React state for the current page load — never in
+`localStorage` — and re-derives it from the server on every fresh mount via `authService.me()`
+(`src/services/api-client.ts` + `src/services/auth.service.ts`), which hits
+`GET /api/auth/me` against the httpOnly session cookie the backend set at login. `session.role`
+always comes from whatever the backend decided from its own database; there is no code path
+anywhere in the frontend that reads a role out of anything the client itself sent.
+`/login` is a real email+password form; `/join` is real creator registration; brands are
+onboarded via `/accept-invite/:token` (admin-generated invitation link — see
+`docs/LOCAL_SETUP.md`). **Still true regardless:** `RouteGuard`/`AppLayout` are a UI convenience,
+not a security boundary — every backend endpoint independently re-checks role/ownership from the
+session (see `backend/src/middleware/require-auth.ts`, `require-role.ts`, and
+`docs/SECURITY_AND_PRIVACY.md`); nothing about a working-looking frontend guard should be taken
+as proof an endpoint is actually protected.
+
+Per-role nav items and routes are centralized the same way the public site does it:
+`src/constants/app-routes.ts` (`APP_ROUTES`) and `src/constants/app-navigation.ts`
+(`PORTAL_NAV_ITEMS`, `PORTAL_ROOT`, one array per `Role`). The 19 portal pages under
+`src/pages/{creator,brand,admin}/` are all currently real, routed, role-guarded placeholders —
+each renders the shared `PortalPlaceholder` component (`src/components/shared/portal-placeholder.tsx`)
+with page-specific copy, and gets replaced individually as later roadmap phases land. Don't
+confuse this shared placeholder with `EmptyState` (used for "no search results" inside an
+already-working feature) — they solve different problems.
+
 ### Feature-oriented structure
 
 ```
 src/
-  app/            router, layouts (RootLayout, ScrollManager), no business logic lives here
+  app/
+    router/         single router definition (public tree + /app tree)
+    layouts/        RootLayout, ScrollManager, AppLayout, RouteGuard, AppIndexRedirect
+    providers/      ThemeProvider (real), AuthProvider (mock — see above)
   components/
     ui/           hand-built shadcn-style primitives (button, card, dialog, select, tabs, ...)
-    shared/       cross-feature building blocks (Container, SectionHeading, EntityAvatar, EmptyState, Footer, PageLoader)
-    navigation/   Navbar, MobileNav
+    shared/       cross-feature building blocks (Container, SectionHeading, EntityAvatar,
+                  EmptyState, PortalPlaceholder, Footer, PageLoader, ThemeToggle)
+    navigation/   Navbar, MobileNav (public), PortalSidebar (authenticated shell)
     sections/     homepage-only section components (one file per HOME_SECTIONS entry)
   features/
+    auth/         login/register/accept-invitation Zod schemas + CreatorRegisterForm
     projects/     ProjectCard, filters, application dialog + its Zod schema, useProjects hook
     creators/     CreatorRow, useShortlist (localStorage), useCreators hook
     campaigns/    brand/creator intake forms + Zod schemas
@@ -97,12 +153,20 @@ src/
     pricing/      PricingCard
     faq/          FaqAccordion
   pages/          one file per route, composed from features/sections — kept thin
+    creator/      7 placeholder pages behind /app/creator/*
+    brand/        3 placeholder pages behind /app/brand/*
+    admin/        9 placeholder pages behind /app/admin/*
   data/           static mock datasets (projects, creators, tracking, pricing, faq, stats)
-  services/       async "repository" functions wrapping data/ (see below)
-  types/          shared domain interfaces (Project, Creator, CampaignOverview, PricingPlan, FaqItem)
+  services/       async "repository" functions wrapping data/ (see below), plus
+                  api-client.ts (real fetch wrapper: credentials+CSRF, see backend/) and
+                  auth.service.ts (real calls to backend/src/modules/auth)
+  types/          shared domain interfaces (Project, Creator, CampaignOverview, PricingPlan,
+                  FaqItem, auth.ts: Role/Session)
   hooks/          cross-cutting hooks (use-section-nav, use-active-section, use-local-storage, ...)
-  constants/      routes, sections, navigation, platform→icon map, status→badge-variant maps
+  constants/      routes, sections, navigation, app-routes, app-navigation, platform→icon map,
+                  status→badge-variant maps
   utils/          cn (clsx+tailwind-merge), format (numbers/dates), scroll, color (avatar gradients)
+  test/           Vitest setup (RTL cleanup registration)
 ```
 
 When a component is needed by more than one feature or by both a homepage section and a
@@ -124,12 +188,41 @@ should not need to change.
 (`localStorage`, via `src/hooks/use-local-storage.ts`) — shortlisting is treated as a genuine
 local-only feature, not a stand-in for a backend.
 
+### Backend (`backend/`)
+
+A separate Node project (own `package.json`, own `node_modules`, own `.env`/`.env.test`) — see
+`docs/LOCAL_SETUP.md` for full run instructions. Express + TypeScript + PostgreSQL + Prisma,
+Argon2id password hashing, server-side sessions (`express-session` + `connect-pg-simple`,
+**not** JWT — needed so a suspended user's access can be revoked instantly), and a stateless
+HMAC double-submit CSRF scheme (`backend/src/middleware/csrf.ts`) that works even for
+pre-login requests. No path aliases in backend TS config — Node's `NodeNext` module resolution
+doesn't rewrite them at runtime, so backend imports are always relative with explicit `.js`
+extensions (even though the source files are `.ts`); don't reintroduce `@/*` there without also
+adding a path-rewriting build step. `backend/prisma/migrations/` is hand-authored SQL for the
+initial schema (see the comment at the top of that migration file for why — a sandbox-specific
+constraint, not a recommendation) — on a normal machine, `prisma migrate dev` generates these
+normally; treat the existing migration as the committed baseline, not something to regenerate.
+
 ### Design system
 
 All design tokens live in `src/styles/globals.css` as CSS variables mapped through Tailwind v4's
 `@theme inline` block (colors, radii, fonts, keyframes) — there is no `tailwind.config.js`
-(Tailwind v4 is configured via the `@tailwindcss/vite` plugin + CSS, not a JS config file). Dark
-theme only; no light-mode toggle exists.
+(Tailwind v4 is configured via the `@tailwindcss/vite` plugin + CSS, not a JS config file).
+
+The app supports **light and dark themes**, dark by default. `:root` holds the light-mode token
+values and `.dark` holds the dark-mode values (same variable names, different values) — add any
+new color token to both blocks, never just one. Theme state lives in
+`src/app/providers/theme-provider.tsx` (`useTheme()`), toggled via
+`src/components/shared/theme-toggle.tsx`, persisted to `localStorage`
+(`creator-league:theme`), and applied pre-paint by an inline script in `index.html` to avoid a
+flash of the wrong theme. When adding any new literal Tailwind color utility (e.g.
+`text-emerald-400`) instead of a semantic token, pair it with a `dark:` variant — several
+status-color spots in the codebase do this (see `badge.tsx`, `approval-history.tsx`) because
+light pastel shades that read fine on a dark surface lose contrast on a light one.
+
+Headings (`h1`–`h6`) render in **Manrope** app-wide via a single base-layer rule in
+`globals.css`; body/UI text stays on **Inter**. Both are loaded via the Google Fonts `<link>` in
+`index.html` — don't add a second font-loading mechanism.
 
 Components in `components/ui/` follow shadcn/ui conventions (Radix primitives + `cva` variants +
 `cn()` from `utils/cn.ts`) but were hand-written rather than scaffolded via the shadcn CLI.
@@ -154,11 +247,23 @@ Components in `components/ui/` follow shadcn/ui conventions (Radix primitives + 
 
 ## Known limitations
 
-- No automated test suite is set up.
+- Test coverage: frontend route/role-isolation + auth provider (17 tests), backend auth +
+  authorization + brand-invitation flows against a real Postgres test database (34 tests, via
+  Supertest — see `backend/tests/`). Does not yet cover the original public-site features
+  (projects/creators/tracking/etc.) — those are still only verified by build/lint/manual browsing.
 - Browser-level UI verification (console errors, visual rendering, click-through nav flows) could
   not be completed in this sandboxed environment — Playwright's Chromium download stalled with no
-  network route to its CDN. Verification here is: clean `tsc -b`, clean `vite build`, clean
-  `eslint` (one harmless `react-refresh/only-export-components` warning in `button.tsx` from
-  co-exporting `buttonVariants`, which is the standard shadcn/ui pattern), and an HTTP smoke test
-  confirming the dev server serves all routes. Open `npm run dev` in an actual browser before
-  sign-off to confirm interactive behavior (nav scrolling, forms, shortlisting, charts).
+  network route to its CDN (same Application Control restriction mentioned under "Backend"
+  above). Verification here is: clean `tsc -b`, clean `vite build`, clean `vitest run`, clean
+  `eslint` on both frontend and `backend/`, and real HTTP-level smoke tests against a running
+  backend (curl with matching CORS `Origin` headers, cookie jars, CSRF tokens) confirming
+  register/login/logout/session-persistence/cross-role-rejection actually work end-to-end against
+  a live local Postgres database — not just mocked. Open `npm run dev` (both apps) in an actual
+  browser before sign-off to confirm interactive behavior.
+- `npm audit` reports one high-severity advisory in `zod` (GHSA-mrhx-c7xc-m3w5, memory exhaustion
+  on oversized constrained collections) in **both** the frontend and `backend/`. The fix is
+  `zod@4`, a breaking major-version upgrade that would touch every existing form schema on both
+  sides — deliberately not done as a drive-by part of this milestone. Treat as a tracked, open
+  item, not something to silently ignore or silently force.
+- No admin UI exists yet for creating brand invitations — use the API directly (see
+  `docs/LOCAL_SETUP.md`). `/app/admin/brands` is still a placeholder page.

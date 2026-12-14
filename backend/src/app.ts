@@ -1,0 +1,46 @@
+import express from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import { env } from "./config/env.js";
+import { sessionMiddleware } from "./middleware/session.js";
+import { csrfBootstrap, requireCsrf } from "./middleware/csrf.js";
+import { errorHandler } from "./middleware/error-handler.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
+import { creatorsRouter } from "./modules/creators/creators.routes.js";
+import { brandsRouter } from "./modules/brands/brands.routes.js";
+import { adminRouter } from "./modules/admin/admin.routes.js";
+
+export function createApp() {
+  const app = express();
+
+  app.set("trust proxy", 1);
+
+  app.use(
+    cors({
+      origin: env.FRONTEND_ORIGIN,
+      credentials: true,
+    }),
+  );
+  app.use(express.json());
+  app.use(cookieParser());
+  app.use(sessionMiddleware);
+  app.use(csrfBootstrap);
+  app.use(requireCsrf);
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ status: "ok" });
+  });
+
+  app.use("/api/auth", authRouter);
+  app.use("/api/creators", creatorsRouter);
+  app.use("/api/brands", brandsRouter);
+  app.use("/api/admin", adminRouter);
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: "Not found." });
+  });
+
+  app.use(errorHandler);
+
+  return app;
+}

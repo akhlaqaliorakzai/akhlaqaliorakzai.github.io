@@ -1,0 +1,41 @@
+import { afterAll, afterEach, beforeAll } from "vitest";
+import { prisma } from "../src/db/prisma.js";
+import { env, isTest } from "../src/config/env.js";
+
+// Hard guard: this file truncates tables in `beforeEach`/`afterEach`. Refuse
+// to even load if the environment doesn't look like the test config, so a
+// misconfigured run can never wipe the dev database by accident.
+if (!isTest) {
+  throw new Error(
+    "Refusing to run the test suite: NODE_ENV is not 'test'. " +
+      "Run tests via `npm test` (which loads .env.test), never against .env.",
+  );
+}
+if (!env.DATABASE_URL.includes("test")) {
+  throw new Error(
+    `Refusing to run the test suite: DATABASE_URL does not look like a test database (${env.DATABASE_URL}).`,
+  );
+}
+
+async function resetDatabase() {
+  await prisma.$transaction([
+    prisma.auditLog.deleteMany(),
+    prisma.brandInvitation.deleteMany(),
+    prisma.creatorSocialAccount.deleteMany(),
+    prisma.creatorProfile.deleteMany(),
+    prisma.brandProfile.deleteMany(),
+    prisma.user.deleteMany(),
+  ]);
+}
+
+beforeAll(async () => {
+  await resetDatabase();
+});
+
+afterEach(async () => {
+  await resetDatabase();
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});

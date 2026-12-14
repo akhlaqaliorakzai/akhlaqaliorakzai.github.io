@@ -1,0 +1,32 @@
+import { z } from "zod";
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().positive().default(4000),
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
+  CSRF_SECRET: z.string().min(32, "CSRF_SECRET must be at least 32 characters"),
+  FRONTEND_ORIGIN: z.string().url("FRONTEND_ORIGIN must be a valid URL"),
+});
+
+/**
+ * Parsed once at startup. Fails loudly (and immediately) if anything
+ * required is missing or malformed, instead of surfacing as a confusing
+ * runtime error later — e.g. a missing SESSION_SECRET should never silently
+ * fall back to something insecure.
+ */
+function loadEnv() {
+  const result = envSchema.safeParse(process.env);
+  if (!result.success) {
+    console.error("Invalid environment configuration:");
+    for (const issue of result.error.issues) {
+      console.error(`  - ${issue.path.join(".")}: ${issue.message}`);
+    }
+    process.exit(1);
+  }
+  return result.data;
+}
+
+export const env = loadEnv();
+export const isProduction = env.NODE_ENV === "production";
+export const isTest = env.NODE_ENV === "test";

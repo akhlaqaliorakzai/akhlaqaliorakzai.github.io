@@ -1,0 +1,166 @@
+// Creator League backend — Phase 1 schema.
+//
+// Scope deliberately limited to accounts, auth, and the minimum profile data
+// needed to register/onboard creators and brands. Campaigns, referrals,
+// payments, wallets, and analytics are NOT modeled yet — see
+// docs/IMPLEMENTATION_ROADMAP.md for why, and docs/DATA_MODEL.md for how
+// those will extend this schema later without reworking it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CREATOR
+  BRAND
+  ADMIN
+}
+
+enum SocialPlatform {
+  X
+  COINMARKETCAP
+  BINANCE_SQUARE
+  INSTAGRAM
+  YOUTUBE
+}
+
+/// Tracks exactly what the system can honestly claim about a social
+/// account. `CONNECTED`/`VERIFIED` exist for future phases (OAuth) — no
+/// code in Phase 1 ever sets anything other than PROFILE_SUBMITTED.
+enum SocialAccountStatus {
+  PROFILE_SUBMITTED
+  CONNECTED
+  VERIFIED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+enum AuditAction {
+  USER_REGISTERED
+  USER_LOGIN_SUCCESS
+  USER_LOGIN_FAILED
+  USER_LOGOUT
+  BRAND_INVITATION_CREATED
+  BRAND_INVITATION_ACCEPTED
+  BRAND_INVITATION_REVOKED
+  ADMIN_BOOTSTRAPPED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         Role
+
+  /// Only meaningful for role = ADMIN. Empty = full admin access (today's
+  /// default — matches the single-admin-tier answer in
+  /// docs/OPEN_CLIENT_QUESTIONS.md). A future restricted admin gets a
+  /// non-empty subset without any change to the auth/session model itself.
+  permissions String[] @default([])
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  creatorProfile    CreatorProfile?
+  brandProfile      BrandProfile?
+  sentInvitations   BrandInvitation[] @relation("InvitationsSent")
+  auditLogsAsActor  AuditLog[]        @relation("AuditActor")
+
+  @@index([role])
+}
+
+/// Mirrors the table connect-pg-simple expects (sid/sess/expire). Modeled
+/// here (rather than letting connect-pg-simple auto-create it) so the
+/// session table is covered by Prisma migrations like everything else.
+model Session {
+  sid    String   @id
+  sess   Json
+  expire DateTime
+
+  @@index([expire])
+  @@map("session")
+}
+
+model CreatorProfile {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName   String
+  countryRegion String
+  bio           String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  socialAccounts CreatorSocialAccount[]
+}
+
+model CreatorSocialAccount {
+  id               String              @id @default(uuid())
+  creatorProfileId String
+  creatorProfile   CreatorProfile      @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+  platform         SocialPlatform
+  profileUrl       String
+  isRequired       Boolean             @default(false)
+  status           SocialAccountStatus @default(PROFILE_SUBMITTED)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([creatorProfileId, platform])
+}
+
+model BrandProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName String
+  contactName String
+  websiteUrl  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model BrandInvitation {
+  id              String           @id @default(uuid())
+  email           String
+  companyName     String
+  contactName     String
+  /// SHA-256 of the raw invitation token. The raw token is returned to the
+  /// inviting admin exactly once at creation time and never persisted.
+  tokenHash       String           @unique
+  status          InvitationStatus @default(PENDING)
+  invitedByUserId String
+  invitedBy       User             @relation("InvitationsSent", fields: [invitedByUserId], references: [id])
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  createdAt       DateTime         @default(now())
+
+  @@index([email])
+  @@index([status])
+}
+
+model AuditLog {
+  id          String      @id @default(uuid())
+  actorUserId String?
+  actor       User?       @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  action      AuditAction
+  targetType  String?
+  targetId    String?
+  metadata    Json?
+  ipAddress   String?
+  createdAt   DateTime    @default(now())
+
+  @@index([action])
+  @@index([actorUserId])
+  @@index([createdAt])
+}

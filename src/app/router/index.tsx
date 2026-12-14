@@ -1,7 +1,11 @@
 import { createBrowserRouter } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import { RootLayout } from "@/app/layouts/root-layout";
+import { AppLayout } from "@/app/layouts/app-layout";
+import { AppIndexRedirect } from "@/app/layouts/app-index-redirect";
+import { RouteGuard } from "@/app/layouts/route-guard";
 import { ROUTES } from "@/constants/routes";
+import { APP_ROUTES } from "@/constants/app-routes";
 import { PageLoader } from "@/components/shared/page-loader";
 
 const HomePage = lazy(() => import("@/pages/home-page"));
@@ -11,7 +15,34 @@ const CreatorsPage = lazy(() => import("@/pages/creators-page"));
 const CreatorDetailsPage = lazy(() => import("@/pages/creator-details-page"));
 const TrackingPage = lazy(() => import("@/pages/tracking-page"));
 const StartCampaignPage = lazy(() => import("@/pages/start-campaign-page"));
+const LoginPage = lazy(() => import("@/pages/login-page"));
+const JoinPage = lazy(() => import("@/pages/join-page"));
+const AcceptInvitePage = lazy(() => import("@/pages/accept-invite-page"));
+const UnauthorizedPage = lazy(() => import("@/pages/unauthorized-page"));
+const PortalNotFoundPage = lazy(() => import("@/pages/portal-not-found-page"));
 const NotFoundPage = lazy(() => import("@/pages/not-found-page"));
+
+const CreatorOverviewPage = lazy(() => import("@/pages/creator/creator-overview-page"));
+const CreatorProfilePage = lazy(() => import("@/pages/creator/creator-profile-page"));
+const CreatorCampaignsPage = lazy(() => import("@/pages/creator/creator-campaigns-page"));
+const CreatorEarningsPage = lazy(() => import("@/pages/creator/creator-earnings-page"));
+const CreatorReferralsPage = lazy(() => import("@/pages/creator/creator-referrals-page"));
+const CreatorWalletPage = lazy(() => import("@/pages/creator/creator-wallet-page"));
+const CreatorImpactCardPage = lazy(() => import("@/pages/creator/creator-impact-card-page"));
+
+const BrandOverviewPage = lazy(() => import("@/pages/brand/brand-overview-page"));
+const BrandProfilePage = lazy(() => import("@/pages/brand/brand-profile-page"));
+const BrandCampaignsPage = lazy(() => import("@/pages/brand/brand-campaigns-page"));
+
+const AdminOverviewPage = lazy(() => import("@/pages/admin/admin-overview-page"));
+const AdminCreatorsPage = lazy(() => import("@/pages/admin/admin-creators-page"));
+const AdminBrandsPage = lazy(() => import("@/pages/admin/admin-brands-page"));
+const AdminCampaignsPage = lazy(() => import("@/pages/admin/admin-campaigns-page"));
+const AdminSubmissionsPage = lazy(() => import("@/pages/admin/admin-submissions-page"));
+const AdminReferralsPage = lazy(() => import("@/pages/admin/admin-referrals-page"));
+const AdminPayoutsPage = lazy(() => import("@/pages/admin/admin-payouts-page"));
+const AdminSuccessStoriesPage = lazy(() => import("@/pages/admin/admin-success-stories-page"));
+const AdminSupportPage = lazy(() => import("@/pages/admin/admin-support-page"));
 
 function withSuspense(element: React.ReactNode) {
   return <Suspense fallback={<PageLoader />}>{element}</Suspense>;
@@ -29,7 +60,56 @@ export const router = createBrowserRouter(
         { path: "/creators/:slug", element: withSuspense(<CreatorDetailsPage />) },
         { path: ROUTES.tracking, element: withSuspense(<TrackingPage />) },
         { path: ROUTES.startCampaign, element: withSuspense(<StartCampaignPage />) },
+        { path: ROUTES.login, element: withSuspense(<LoginPage />) },
+        { path: ROUTES.join, element: withSuspense(<JoinPage />) },
+        { path: "/accept-invite/:token", element: withSuspense(<AcceptInvitePage />) },
         { path: "*", element: withSuspense(<NotFoundPage />) },
+      ],
+    },
+    {
+      path: APP_ROUTES.root,
+      element: <AppLayout />,
+      children: [
+        { index: true, element: <AppIndexRedirect /> },
+        { path: "unauthorized", element: withSuspense(<UnauthorizedPage />) },
+        {
+          path: "creator",
+          element: <RouteGuard role="creator" />,
+          children: [
+            { index: true, element: withSuspense(<CreatorOverviewPage />) },
+            { path: "profile", element: withSuspense(<CreatorProfilePage />) },
+            { path: "campaigns", element: withSuspense(<CreatorCampaignsPage />) },
+            { path: "earnings", element: withSuspense(<CreatorEarningsPage />) },
+            { path: "referrals", element: withSuspense(<CreatorReferralsPage />) },
+            { path: "wallet", element: withSuspense(<CreatorWalletPage />) },
+            { path: "impact-card", element: withSuspense(<CreatorImpactCardPage />) },
+          ],
+        },
+        {
+          path: "brand",
+          element: <RouteGuard role="brand" />,
+          children: [
+            { index: true, element: withSuspense(<BrandOverviewPage />) },
+            { path: "profile", element: withSuspense(<BrandProfilePage />) },
+            { path: "campaigns", element: withSuspense(<BrandCampaignsPage />) },
+          ],
+        },
+        {
+          path: "admin",
+          element: <RouteGuard role="admin" />,
+          children: [
+            { index: true, element: withSuspense(<AdminOverviewPage />) },
+            { path: "creators", element: withSuspense(<AdminCreatorsPage />) },
+            { path: "brands", element: withSuspense(<AdminBrandsPage />) },
+            { path: "campaigns", element: withSuspense(<AdminCampaignsPage />) },
+            { path: "submissions", element: withSuspense(<AdminSubmissionsPage />) },
+            { path: "referrals", element: withSuspense(<AdminReferralsPage />) },
+            { path: "payouts", element: withSuspense(<AdminPayoutsPage />) },
+            { path: "success-stories", element: withSuspense(<AdminSuccessStoriesPage />) },
+            { path: "support", element: withSuspense(<AdminSupportPage />) },
+          ],
+        },
+        { path: "*", element: withSuspense(<PortalNotFoundPage />) },
       ],
     },
   ],

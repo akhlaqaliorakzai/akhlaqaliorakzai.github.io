@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Menu, Sparkles } from "lucide-react";
+import { Menu } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { Container } from "@/components/shared/container";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { useActiveSection } from "@/hooks/use-active-section";
 import { cn } from "@/utils/cn";
 import { MobileNav } from "@/components/navigation/mobile-nav";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
+import { BrandMark } from "@/components/shared/brand-mark";
 
 function isItemActive(item: NavItem, pathname: string, activeSectionId: string | null): boolean {
   if (item.target.type === "route") {
@@ -43,10 +44,7 @@ export function Navbar() {
           className="flex cursor-pointer items-center gap-2 rounded-md text-base font-semibold tracking-tight"
           aria-label="Creator League — go to homepage"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-accent-violet to-accent-fuchsia">
-            <Sparkles className="h-4 w-4 text-white" />
-          </span>
-          Creator League
+          <BrandMark />
         </button>
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">

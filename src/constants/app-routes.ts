@@ -1,0 +1,38 @@
+/**
+ * Routes for the authenticated application shell (`/app/*`), mirroring the
+ * flat object + path-builder convention already used by `ROUTES` in
+ * `src/constants/routes.ts`. Kept separate from `ROUTES` because these are
+ * role-gated (see `AppLayout` / `RouteGuard`), not public marketing pages.
+ */
+export const APP_ROUTES = {
+  root: "/app",
+  unauthorized: "/app/unauthorized",
+
+  creator: {
+    root: "/app/creator",
+    profile: "/app/creator/profile",
+    campaigns: "/app/creator/campaigns",
+    earnings: "/app/creator/earnings",
+    referrals: "/app/creator/referrals",
+    wallet: "/app/creator/wallet",
+    impactCard: "/app/creator/impact-card",
+  },
+
+  brand: {
+    root: "/app/brand",
+    profile: "/app/brand/profile",
+    campaigns: "/app/brand/campaigns",
+  },
+
+  admin: {
+    root: "/app/admin",
+    creators: "/app/admin/creators",
+    brands: "/app/admin/brands",
+    campaigns: "/app/admin/campaigns",
+    submissions: "/app/admin/submissions",
+    referrals: "/app/admin/referrals",
+    payouts: "/app/admin/payouts",
+    successStories: "/app/admin/success-stories",
+    support: "/app/admin/support",
+  },
+} as const;

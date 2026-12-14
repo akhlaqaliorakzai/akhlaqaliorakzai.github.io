@@ -1,5 +1,5 @@
-import { Sparkles } from "lucide-react";
 import { Container } from "@/components/shared/container";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { ROUTES } from "@/constants/routes";
 import { HOME_SECTIONS } from "@/constants/sections";
 import { useSectionNav } from "@/hooks/use-section-nav";
@@ -59,10 +59,7 @@ export function Footer() {
             onClick={() => navigateToTarget({ type: "home-top" })}
             className="flex w-fit cursor-pointer items-center gap-2 text-base font-semibold tracking-tight"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-accent-violet to-accent-fuchsia">
-              <Sparkles className="h-4 w-4 text-white" />
-            </span>
-            Creator League
+            <BrandMark />
           </button>
           <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
             The workspace brands and creators use to go from brief to onchain payout, without the
