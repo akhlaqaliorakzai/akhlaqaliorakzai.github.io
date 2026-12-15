@@ -9,6 +9,11 @@ import { toSafeUser, type SafeUser } from "../auth/auth.service.js";
 const INVITATION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 export async function createBrandInvitation(adminUserId: string, input: CreateBrandInvitationInput) {
+  if (input.referredByCreatorId) {
+    const referrer = await prisma.creatorProfile.findUnique({ where: { id: input.referredByCreatorId } });
+    if (!referrer) throw new HttpError(400, "Selected referring creator does not exist.");
+  }
+
   const rawToken = generateRawToken();
   const tokenHash = hashToken(rawToken);
 
@@ -20,6 +25,7 @@ export async function createBrandInvitation(adminUserId: string, input: CreateBr
       tokenHash,
       expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
       invitedByUserId: adminUserId,
+      referredByCreatorId: input.referredByCreatorId,
     },
   });
 
@@ -28,7 +34,7 @@ export async function createBrandInvitation(adminUserId: string, input: CreateBr
     action: "BRAND_INVITATION_CREATED",
     targetType: "BrandInvitation",
     targetId: invitation.id,
-    metadata: { email: input.email, companyName: input.companyName },
+    metadata: { email: input.email, companyName: input.companyName, referredByCreatorId: input.referredByCreatorId },
   });
 
   // The raw token is returned exactly once, here. It is never logged and
@@ -50,6 +56,8 @@ export async function listBrandInvitations() {
       expiresAt: true,
       acceptedAt: true,
       createdAt: true,
+      referredByCreatorId: true,
+      referredByCreator: { select: { id: true, displayName: true } },
       // tokenHash intentionally excluded — never returned by any endpoint.
     },
   });
@@ -101,6 +109,7 @@ export async function acceptBrandInvitation(rawToken: string, password: string):
           create: {
             companyName: invitation.companyName,
             contactName: invitation.contactName,
+            referredByCreatorId: invitation.referredByCreatorId,
           },
         },
       },

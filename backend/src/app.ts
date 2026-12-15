@@ -13,6 +13,9 @@ import { adminCampaignsRouter } from "./modules/campaigns/admin-campaigns.routes
 import { creatorCampaignsRouter } from "./modules/campaigns/creator-campaigns.routes.js";
 import { brandCampaignsRouter } from "./modules/campaigns/brand-campaigns.routes.js";
 import { adminSocialMetricsRouter } from "./modules/social/admin-social-metrics.routes.js";
+import { adminReferralsRouter } from "./modules/referrals/admin-referrals.routes.js";
+import { adminWalletsRouter } from "./modules/wallets/admin-wallets.routes.js";
+import { adminPaymentsRouter } from "./modules/payments/admin-payments.routes.js";
 
 export function createApp() {
   const app = express();
@@ -43,6 +46,9 @@ export function createApp() {
   app.use("/api/admin", adminRouter);
   app.use("/api/admin/campaigns", adminCampaignsRouter);
   app.use("/api/admin/social-metrics", adminSocialMetricsRouter);
+  app.use("/api/admin/referrals", adminReferralsRouter);
+  app.use("/api/admin/wallets", adminWalletsRouter);
+  app.use("/api/admin/payments", adminPaymentsRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found." });

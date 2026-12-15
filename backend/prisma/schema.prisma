@@ -104,6 +104,13 @@ enum AuditAction {
   EXTERNAL_ACCOUNT_LINKED
   SOCIAL_METRIC_SUBMITTED
   SOCIAL_METRIC_REVIEWED
+  CREATOR_REFERRAL_RECORDED
+  CREATOR_REFERRAL_REVOKED
+  WALLET_ADDED
+  WALLET_UPDATED
+  WALLET_REMOVED
+  PAYMENT_RECORD_CREATED
+  PAYMENT_STATUS_CHANGED
 }
 
 /// Campaigns are admin-created and admin-operated (Creator League's internal
@@ -158,6 +165,53 @@ enum ReviewDecision {
   CHANGES_REQUESTED
 }
 
+/// Phase 4 — see docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md for the full
+/// write-up of what is and isn't built here. Every model below is
+/// deliberately record-keeping only: nothing calculates or releases a
+/// commission or payout amount, because the eligibility/percentage/revenue
+/// rules behind them are still unconfirmed (see
+/// docs/OPEN_CLIENT_QUESTIONS.md §19-20).
+
+/// `ACTIVE` is the only status a referral is ever created with. `REVOKED`
+/// is an admin-only anti-fraud/data-integrity action (e.g. two accounts
+/// controlled by the same person) — not a commission-eligibility state,
+/// since no commission calculation exists yet to be eligible for.
+enum ReferralStatus {
+  ACTIVE
+  REVOKED
+}
+
+/// Nothing in this phase ever sets `VERIFIED` — the verification method
+/// itself is unconfirmed (docs/OPEN_CLIENT_QUESTIONS.md §21). Every wallet
+/// is `UNVERIFIED`: a creator-claimed address, not a creator-proven one.
+enum WalletVerificationStatus {
+  UNVERIFIED
+  VERIFIED
+}
+
+/// A generic, admin-managed bookkeeping lifecycle — deliberately not tied
+/// to any specific commission/payout calculation (none exists yet). Mirrors
+/// the same "explicit transition map, server-enforced" pattern as
+/// campaign-lifecycle.ts / submission-lifecycle.ts.
+///   PENDING    -> PROCESSING, FAILED
+///   PROCESSING -> PAID, FAILED
+///   PAID, FAILED -> terminal
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+}
+
+/// Named to match the three scores the client has mentioned by name
+/// (docs/PRODUCT_REQUIREMENTS.md §B) — see CreatorScore below for why this
+/// table exists but nothing populates it yet.
+enum CreatorScoreType {
+  BUILDER_SCORE
+  SMART_FOLLOWERS
+  SOARA_SCORE
+}
+
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -191,6 +245,9 @@ model User {
   participantsAssigned  CampaignParticipant[]   @relation("ParticipantsAssigned")
   submissionReviews     SubmissionReview[]      @relation("SubmissionReviewer")
   socialMetricReviews   SocialMetricSubmission[] @relation("SocialMetricReviewer")
+  referralsRevoked      CreatorReferral[]        @relation("ReferralsRevoked")
+  paymentsCreated       Payment[]                @relation("PaymentsCreated")
+  paymentsStatusUpdated Payment[]                @relation("PaymentsStatusUpdated")
 
   @@index([role])
 }
@@ -248,12 +305,31 @@ model CreatorProfile {
   /// in creators.routes.ts for how this is surfaced to the frontend.
   countryRegion String?
   bio           String   @default("")
+  /// Generated once at profile creation (see utils/referral-code.ts),
+  /// never user-chosen — this is what another creator enters to redeem a
+  /// referral. Unique so it can double as a lookup key.
+  referralCode  String   @unique
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   socialAccounts CreatorSocialAccount[]
   applications   CampaignApplication[]
   participations CampaignParticipant[]
+
+  /// Referrals this creator made (as the referrer) — can be many.
+  referralsMade CreatorReferral[] @relation("ReferralsMade")
+  /// The one referral that attributes *this* creator to a referrer, if
+  /// any — at most one, ever (see CreatorReferral.referredCreatorId).
+  referredBy    CreatorReferral?  @relation("ReferredBy")
+  /// Brands whose invitation named this creator as the referrer — see
+  /// docs/OPEN_CLIENT_QUESTIONS.md §20 for why no revenue is calculated
+  /// from this.
+  brandReferrals            BrandProfile[]    @relation("BrandReferrer")
+  brandInvitationReferrals  BrandInvitation[] @relation("BrandInvitationReferrer")
+
+  wallets  Wallet[]
+  payments Payment[]
+  scores   CreatorScore[]
 }
 
 model CreatorSocialAccount {
@@ -322,10 +398,20 @@ model BrandProfile {
   companyName String
   contactName String
   websiteUrl  String?
+  /// Set only by copying `BrandInvitation.referredByCreatorId` at
+  /// acceptance time (see invitations.service.ts) — never settable by the
+  /// brand itself, and never recalculated. Brands don't self-register, so
+  /// the inviting admin is the only realistic point of attribution. No
+  /// revenue/commission is computed from this — see
+  /// docs/OPEN_CLIENT_QUESTIONS.md §20.
+  referredByCreatorId String?
+  referredByCreator   CreatorProfile? @relation("BrandReferrer", fields: [referredByCreatorId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   campaigns   Campaign[]
+
+  @@index([referredByCreatorId])
 }
 
 model BrandInvitation {
@@ -339,12 +425,18 @@ model BrandInvitation {
   status          InvitationStatus @default(PENDING)
   invitedByUserId String
   invitedBy       User             @relation("InvitationsSent", fields: [invitedByUserId], references: [id])
+  /// Admin-entered at invitation-creation time only (see
+  /// invitations.schemas.ts) — the brand never sees or sets this. Copied
+  /// onto BrandProfile.referredByCreatorId when the invitation is accepted.
+  referredByCreatorId String?
+  referredByCreator   CreatorProfile? @relation("BrandInvitationReferrer", fields: [referredByCreatorId], references: [id], onDelete: SetNull)
   expiresAt       DateTime
   acceptedAt      DateTime?
   createdAt       DateTime         @default(now())
 
   @@index([email])
   @@index([status])
+  @@index([referredByCreatorId])
 }
 
 model AuditLog {
@@ -546,4 +638,122 @@ model SubmissionReview {
   createdAt      DateTime       @default(now())
 
   @@index([submissionId])
+}
+
+/// Records that one creator referred another — nothing more. See
+/// docs/OPEN_CLIENT_QUESTIONS.md §19 for why no commission is calculated
+/// here, and docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md for the full design.
+model CreatorReferral {
+  id                String         @id @default(uuid())
+  referrerCreatorId String
+  referrer          CreatorProfile @relation("ReferralsMade", fields: [referrerCreatorId], references: [id], onDelete: Cascade)
+  /// `@unique`, not just indexed — this is the actual constraint that
+  /// makes "a creator can be referred at most once, ever" a database
+  /// guarantee, not just an application-level check.
+  referredCreatorId String         @unique
+  referred          CreatorProfile @relation("ReferredBy", fields: [referredCreatorId], references: [id], onDelete: Cascade)
+
+  status          ReferralStatus @default(ACTIVE)
+  revokedByUserId String?
+  revokedBy       User?          @relation("ReferralsRevoked", fields: [revokedByUserId], references: [id])
+  revokedReason   String?
+  revokedAt       DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([referrerCreatorId])
+  @@index([status])
+}
+
+/// Independent/self-custody wallet addresses a creator has told us about,
+/// for *receiving* payments only — never custodial, never holds or
+/// requests a private key or seed phrase (hard constraint; see
+/// docs/SECURITY_AND_PRIVACY.md §6). `verificationStatus` stays
+/// `UNVERIFIED` everywhere in this phase — see
+/// docs/OPEN_CLIENT_QUESTIONS.md §21.
+model Wallet {
+  id               String                   @id @default(uuid())
+  creatorProfileId String
+  creatorProfile   CreatorProfile           @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+
+  address  String
+  /// Free text, not a closed enum — BEP20 is the client's *stated
+  /// preference*, not a confirmed restriction (see
+  /// docs/PRODUCT_REQUIREMENTS.md §G); hardcoding a network enum here
+  /// would be assuming something not yet confirmed.
+  network  String
+  label    String?
+  isPrimary Boolean @default(false)
+  verificationStatus WalletVerificationStatus @default(UNVERIFIED)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payments Payment[]
+
+  /// Same address can't be added twice for the same creator on the same
+  /// network.
+  @@unique([creatorProfileId, address, network])
+  @@index([creatorProfileId])
+}
+
+/// An admin-managed record of money owed/paid to a creator. Deliberately
+/// generic (free-text `description`, no structured link to a specific
+/// campaign/commission) because which source a given payment should be
+/// tied to depends on commission rules that don't exist yet — see
+/// docs/OPEN_CLIENT_QUESTIONS.md §23. Never created automatically; nothing
+/// in the campaign/submission-approval code path writes to this table.
+model Payment {
+  id               String   @id @default(uuid())
+  creatorProfileId String
+  creatorProfile   CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+
+  walletId String?
+  wallet   Wallet? @relation(fields: [walletId], references: [id], onDelete: SetNull)
+
+  /// Smallest currency unit (e.g. cents for USD) — avoids floating-point
+  /// money entirely; no Decimal/Float anywhere in this model.
+  amountCents Int
+  currency    String @default("USD")
+  /// Admin's own plain-language reason ("Campaign X — final payout",
+  /// "Manual referral bonus — see ticket #123"), not a structured
+  /// commission reference — see the model-level doc comment above.
+  description String
+
+  status      PaymentStatus @default(PENDING)
+  /// Populated once a real transaction exists — never auto-generated,
+  /// never a signal that a transfer was actually broadcast on-chain by
+  /// this app (this app never initiates blockchain transactions).
+  txReference String?
+
+  createdByUserId String
+  createdBy       User   @relation("PaymentsCreated", fields: [createdByUserId], references: [id])
+  statusUpdatedByUserId String?
+  statusUpdatedBy       User?   @relation("PaymentsStatusUpdated", fields: [statusUpdatedByUserId], references: [id])
+  statusUpdatedAt       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([creatorProfileId])
+  @@index([status])
+}
+
+/// Table exists so historical scores stay interpretable once a formula is
+/// ever defined (per `formulaVersion`) — nothing in this phase writes a
+/// row here, and no endpoint or screen reads from this table yet. See
+/// docs/OPEN_CLIENT_QUESTIONS.md §22. Do not infer a working scoring
+/// system from this model's mere existence.
+model CreatorScore {
+  id               String           @id @default(uuid())
+  creatorProfileId String
+  creatorProfile   CreatorProfile   @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+  scoreType        CreatorScoreType
+  value            Float?
+  formulaVersion   String?
+  calculatedAt     DateTime?
+  createdAt        DateTime         @default(now())
+
+  @@unique([creatorProfileId, scoreType])
+  @@index([creatorProfileId])
 }

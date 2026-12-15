@@ -43,7 +43,10 @@ adminRouter.get(
   "/brands",
   asyncHandler(async (_req, res) => {
     const brands = await prisma.brandProfile.findMany({
-      include: { user: { select: { email: true, isActive: true, createdAt: true } } },
+      include: {
+        user: { select: { email: true, isActive: true, createdAt: true } },
+        referredByCreator: { select: { id: true, displayName: true } },
+      },
       orderBy: { createdAt: "desc" },
     });
     res.json({ brands });
@@ -55,7 +58,10 @@ adminRouter.get(
   asyncHandler(async (req, res) => {
     const brand = await prisma.brandProfile.findUnique({
       where: { id: req.params.id },
-      include: { user: { select: { email: true, isActive: true, createdAt: true } } },
+      include: {
+        user: { select: { email: true, isActive: true, createdAt: true } },
+        referredByCreator: { select: { id: true, displayName: true } },
+      },
     });
     if (!brand) throw new HttpError(404, "Brand not found.");
     res.json({ brand });

@@ -4,6 +4,7 @@ import { prisma } from "../../db/prisma.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { env } from "../../config/env.js";
 import { writeAuditLog } from "../../utils/audit.js";
+import { generateUniqueReferralCode } from "../referrals/referrals.service.js";
 import { toSafeUser, type SafeUser } from "./auth.service.js";
 
 function isUniqueConstraintViolation(err: unknown): boolean {
@@ -183,6 +184,8 @@ export async function findOrCreateOrLinkGoogleUser(
 
   const displayName = identity.name?.trim() || identity.email.split("@")[0];
 
+  const referralCode = await generateUniqueReferralCode();
+
   try {
     const user = await prisma.user.create({
       data: {
@@ -194,7 +197,7 @@ export async function findOrCreateOrLinkGoogleUser(
           // doesn't provide it, and onboarding is never silently treated as
           // complete; see the `onboardingComplete` flag in
           // creators.routes.ts.
-          create: { displayName },
+          create: { displayName, referralCode },
         },
         externalAccounts: {
           create: { provider: "GOOGLE", providerUserId: identity.sub, email: identity.email },

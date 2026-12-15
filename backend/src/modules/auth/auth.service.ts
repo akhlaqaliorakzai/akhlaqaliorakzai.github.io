@@ -1,6 +1,7 @@
 import { prisma } from "../../db/prisma.js";
 import { hashPassword, verifyPassword } from "../../utils/password.js";
 import { HttpError } from "../../middleware/error-handler.js";
+import { generateUniqueReferralCode } from "../referrals/referrals.service.js";
 import type { RegisterCreatorInput } from "./auth.schemas.js";
 import type { User } from "@prisma/client";
 
@@ -21,6 +22,7 @@ export async function registerCreator(input: RegisterCreatorInput): Promise<Safe
   }
 
   const passwordHash = await hashPassword(input.password);
+  const referralCode = await generateUniqueReferralCode();
 
   const user = await prisma.user.create({
     data: {
@@ -31,6 +33,7 @@ export async function registerCreator(input: RegisterCreatorInput): Promise<Safe
         create: {
           displayName: input.name,
           countryRegion: input.countryRegion,
+          referralCode,
           socialAccounts: {
             create: [
               {

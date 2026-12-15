@@ -1,0 +1,135 @@
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../../db/prisma.js";
+import { HttpError } from "../../middleware/error-handler.js";
+import { writeAuditLog } from "../../utils/audit.js";
+import { isValidPaymentStatusTransition } from "./payment-lifecycle.js";
+import type { CreatePaymentInput, ListPaymentsQuery } from "./payments.schemas.js";
+
+/**
+ * Admin-managed financial record-keeping. Never created automatically —
+ * no code path in the campaign/submission-approval flow writes here (an
+ * approved submission is not a payment; see docs/CAMPAIGN_SYSTEM.md §11
+ * and docs/OPEN_CLIENT_QUESTIONS.md §23) — and never initiates a real
+ * transfer (`txReference` is informational, entered by an admin after a
+ * transaction already happened elsewhere; this app never calls a payment
+ * API or broadcasts anything on-chain).
+ */
+
+export async function createPayment(input: CreatePaymentInput, actorUserId: string) {
+  const creator = await prisma.creatorProfile.findUnique({ where: { id: input.creatorProfileId } });
+  if (!creator) throw new HttpError(400, "Selected creator does not exist.");
+
+  if (input.walletId) {
+    const wallet = await prisma.wallet.findUnique({ where: { id: input.walletId } });
+    if (!wallet || wallet.creatorProfileId !== input.creatorProfileId) {
+      throw new HttpError(400, "Selected wallet does not belong to this creator.");
+    }
+  }
+
+  const payment = await prisma.payment.create({
+    data: {
+      creatorProfileId: input.creatorProfileId,
+      walletId: input.walletId,
+      amountCents: input.amountCents,
+      currency: input.currency,
+      description: input.description,
+      createdByUserId: actorUserId,
+    },
+  });
+
+  await writeAuditLog({
+    actorUserId,
+    action: "PAYMENT_RECORD_CREATED",
+    targetType: "Payment",
+    targetId: payment.id,
+    metadata: { creatorProfileId: input.creatorProfileId, amountCents: input.amountCents, currency: input.currency },
+  });
+
+  return payment;
+}
+
+export async function updatePaymentStatus(
+  paymentId: string,
+  newStatus: "PENDING" | "PROCESSING" | "PAID" | "FAILED",
+  txReference: string | undefined,
+  actorUserId: string,
+) {
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId } });
+  if (!payment) throw new HttpError(404, "Payment not found.");
+
+  if (!isValidPaymentStatusTransition(payment.status, newStatus)) {
+    throw new HttpError(409, `Cannot move a payment from ${payment.status} to ${newStatus}.`);
+  }
+
+  const updated = await prisma.payment.update({
+    where: { id: paymentId },
+    data: {
+      status: newStatus,
+      txReference: txReference ?? payment.txReference,
+      statusUpdatedByUserId: actorUserId,
+      statusUpdatedAt: new Date(),
+    },
+  });
+
+  await writeAuditLog({
+    actorUserId,
+    action: "PAYMENT_STATUS_CHANGED",
+    targetType: "Payment",
+    targetId: paymentId,
+    metadata: { from: payment.status, to: newStatus },
+  });
+
+  return updated;
+}
+
+export async function listPaymentsForAdmin(filters: ListPaymentsQuery) {
+  const where: Prisma.PaymentWhereInput = {
+    ...(filters.creatorProfileId ? { creatorProfileId: filters.creatorProfileId } : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+  };
+
+  const [items, total] = await prisma.$transaction([
+    prisma.payment.findMany({
+      where,
+      include: { creatorProfile: { select: { id: true, displayName: true } } },
+      orderBy: { createdAt: "desc" },
+      skip: (filters.page - 1) * filters.pageSize,
+      take: filters.pageSize,
+    }),
+    prisma.payment.count({ where }),
+  ]);
+
+  return {
+    items,
+    page: filters.page,
+    pageSize: filters.pageSize,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / filters.pageSize)),
+  };
+}
+
+/** Own history only — never another creator's. See creators.routes.ts for the ownership scoping. */
+export async function listOwnPayments(creatorProfileId: string) {
+  return prisma.payment.findMany({ where: { creatorProfileId }, orderBy: { createdAt: "desc" } });
+}
+
+/**
+ * A live aggregate over real Payment rows — nothing stored, nothing
+ * estimated, matching the same "dashboards are live counts" principle as
+ * campaigns/dashboards.service.ts.
+ */
+export async function getOwnEarningsSummary(creatorProfileId: string) {
+  const [paidTotal, pendingCount, processingCount, failedCount] = await Promise.all([
+    prisma.payment.aggregate({ where: { creatorProfileId, status: "PAID" }, _sum: { amountCents: true } }),
+    prisma.payment.count({ where: { creatorProfileId, status: "PENDING" } }),
+    prisma.payment.count({ where: { creatorProfileId, status: "PROCESSING" } }),
+    prisma.payment.count({ where: { creatorProfileId, status: "FAILED" } }),
+  ]);
+
+  return {
+    totalPaidCents: paidTotal._sum.amountCents ?? 0,
+    pendingCount,
+    processingCount,
+    failedCount,
+  };
+}

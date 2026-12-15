@@ -21,6 +21,10 @@ async function resetDatabase() {
   await prisma.$transaction([
     prisma.auditLog.deleteMany(),
     prisma.brandInvitation.deleteMany(),
+    prisma.payment.deleteMany(),
+    prisma.wallet.deleteMany(),
+    prisma.creatorReferral.deleteMany(),
+    prisma.creatorScore.deleteMany(),
     prisma.socialMetricSubmission.deleteMany(),
     prisma.externalAuthAccount.deleteMany(),
     prisma.submissionReview.deleteMany(),

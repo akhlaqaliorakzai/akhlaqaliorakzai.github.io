@@ -17,6 +17,11 @@ import {
   submitSocialMetrics,
   upsertSocialAccount,
 } from "../social/social.service.js";
+import { redeemReferralCodeSchema } from "../referrals/referrals.schemas.js";
+import { getOwnReferralInfo, redeemReferralCode } from "../referrals/referrals.service.js";
+import { createWalletSchema, updateWalletSchema } from "../wallets/wallets.schemas.js";
+import { createWallet, deleteWallet, listOwnWallets, updateWallet } from "../wallets/wallets.service.js";
+import { getOwnEarningsSummary, listOwnPayments } from "../payments/payments.service.js";
 
 export const creatorsRouter = Router();
 
@@ -137,5 +142,97 @@ creatorsRouter.get(
     const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
     const metrics = await getLatestApprovedMetricsForCreator(creatorProfileId);
     res.json({ metrics });
+  }),
+);
+
+// --- Referrals ---------------------------------------------------------------
+// No commission amount appears anywhere below — see
+// docs/OPEN_CLIENT_QUESTIONS.md §19. This is relationship record-keeping only.
+
+creatorsRouter.get(
+  "/me/referrals",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    const info = await getOwnReferralInfo(creatorProfileId);
+    res.json(info);
+  }),
+);
+
+creatorsRouter.post(
+  "/me/referrals/redeem",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    const input = redeemReferralCodeSchema.parse(req.body);
+    const referral = await redeemReferralCode(creatorProfileId, input.code, req.user!.id);
+    res.status(201).json({ referral });
+  }),
+);
+
+// --- Wallets -------------------------------------------------------------
+// Independent/self-custody addresses only — never a private key or seed
+// phrase, and never verified in this phase (see
+// docs/OPEN_CLIENT_QUESTIONS.md §21). Only the owning creator can
+// add/edit/remove their own wallets; Admin's view (admin-wallets.routes.ts)
+// is read-only.
+
+creatorsRouter.get(
+  "/me/wallets",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    const wallets = await listOwnWallets(creatorProfileId);
+    res.json({ wallets });
+  }),
+);
+
+creatorsRouter.post(
+  "/me/wallets",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    const input = createWalletSchema.parse(req.body);
+    const wallet = await createWallet(creatorProfileId, input, req.user!.id);
+    res.status(201).json({ wallet });
+  }),
+);
+
+creatorsRouter.patch(
+  "/me/wallets/:walletId",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    const input = updateWalletSchema.parse(req.body);
+    const wallet = await updateWallet(req.params.walletId, creatorProfileId, input, req.user!.id);
+    res.json({ wallet });
+  }),
+);
+
+creatorsRouter.delete(
+  "/me/wallets/:walletId",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    await deleteWallet(req.params.walletId, creatorProfileId, req.user!.id);
+    res.json({ ok: true });
+  }),
+);
+
+// --- Earnings & payments ---------------------------------------------------
+// Read-only for the creator — every Payment row is admin-created and
+// admin-status-managed (admin-payments.routes.ts). Nothing here is ever
+// derived from a campaign/submission approval automatically; see
+// docs/OPEN_CLIENT_QUESTIONS.md §23.
+
+creatorsRouter.get(
+  "/me/payments",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    const payments = await listOwnPayments(creatorProfileId);
+    res.json({ payments });
+  }),
+);
+
+creatorsRouter.get(
+  "/me/earnings",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    const summary = await getOwnEarningsSummary(creatorProfileId);
+    res.json({ summary });
   }),
 );

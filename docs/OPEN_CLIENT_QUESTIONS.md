@@ -205,3 +205,71 @@ an engineering default).
 **Why it matters:** Affects how easy it is for a creator to actually provide evidence.
 **Can we proceed without it?** Yes — the review workflow works fully without it; an admin can
 still ask a creator for more context via the review note field.
+
+## Phase 4 — Referrals, Earnings, Wallets, Scores
+
+The full write-up (architecture, what was and wasn't built, exact reasoning) is in
+`docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md`. Summarized here for visibility alongside the rest of
+this list — every item below blocks a *calculation or payout*, never the underlying record-keeping,
+which is built and working.
+
+### 19. Creator-referral commission eligibility and calculation
+
+**What needs deciding:** The client's own example (`docs/PRODUCT_REQUIREMENTS.md` §F) ties the 5%
+commission to "participation **and winning in an eligible paid category**" — but which campaign
+categories count as "eligible," what "winning" means operationally (approved submission? campaign
+completion? something else?), and whether the 5% is itself final, are all unconfirmed.
+**Why it matters:** Any commission number shown without these rules would be fabricated, not
+calculated — exactly what we were told not to do.
+**Can we proceed without it?** Yes — the referral *relationship* (who referred whom) is fully built
+and working (`CreatorReferral`, referral codes, redemption, admin revoke). No commission amount is
+computed or displayed anywhere; there is simply no code path that produces one yet.
+
+### 20. Brand/project-referral revenue, attribution timing, and the 10% rate
+
+**What needs deciding:** What "what Creator League receives from that brand/project" actually
+means in practice (total contract value? a specific line item? something else), when attribution
+should be considered final, and whether 10% is confirmed (the brief itself says "subject to further
+agreement").
+**Why it matters:** Same reason as #19 — nothing here can be calculated honestly yet.
+**Can we proceed without it?** Yes — `BrandProfile`/`BrandInvitation` now carry an optional
+`referredByCreatorId`, settable only by the admin creating the invitation (brands don't self-register,
+so this is the only real point of attribution). No revenue or commission is calculated from it.
+
+### 21. Wallet ownership verification method
+
+**What needs deciding:** `docs/SECURITY_AND_PRIVACY.md` §6 proposes signed-message verification but
+flags the exact flow, re-verification policy, and multi-wallet rules as still open. This was already
+listed as question #6 above; repeated here because Phase 4 is the first phase that actually built the
+`Wallet` model it affects.
+**Why it matters:** Sending a payout to an unverified address the creator doesn't actually control is
+a real financial risk once real payouts begin.
+**Can we proceed without it?** Yes — creators can add/manage wallet addresses today (multiple
+wallets, one marked primary), all stored as `verificationStatus: UNVERIFIED`. No code anywhere
+claims or sets `VERIFIED`; the field exists for when a method is agreed. **Treat every wallet
+address as creator-claimed, not creator-proven, until this is answered** — a real admin-executed
+payout should involve an out-of-band confirmation step with the creator regardless.
+
+### 22. Builder Score / Smart Followers / Soara Score formulas (still unresolved — restated)
+
+**What needs deciding:** Same as question #1 — restated because Phase 4 added the `CreatorScore`
+table these would live in.
+**Why it matters:** Unchanged from #1.
+**Can we proceed without it?** Yes — the table exists (so historical scores stay interpretable once
+a formula lands) but nothing writes to it and no endpoint or screen reads from it. Deliberately not
+built further than that; see `docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md` for why a "coming soon"
+screen wasn't added either (there's nothing real to show yet, and a placeholder page risked looking
+more finished than it is).
+
+### 23. Does a payment record ever need to link to the specific campaign/deliverable it's for?
+
+**What needs deciding:** The admin-created `Payment` record has a free-text `description` field
+(e.g. "Campaign X — final payout") rather than a structured foreign key to a specific `Campaign`,
+`CampaignParticipant`, or `CreatorReferral` row, because which of those (if any) a given payment
+should be tied to depends on the still-unconfirmed commission rules above.
+**Why it matters:** A structured link would be more useful for reporting once rules exist, but
+guessing the wrong shape now means reworking it later anyway.
+**Can we proceed without it?** Yes — free text is honest about what's actually known today (an
+admin's own description of why they're recording this payment) and doesn't block anything; a
+structured reference can be added once there's a real source (an approved submission, a calculated
+commission) to link to.

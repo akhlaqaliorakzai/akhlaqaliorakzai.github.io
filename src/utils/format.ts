@@ -16,6 +16,17 @@ export function formatCurrency(value: number): string {
   }).format(value);
 }
 
+/**
+ * Exact, non-compacted currency display for real financial records
+ * (Payment.amountCents) — deliberately separate from `formatCurrency`
+ * above, which compacts large numbers ("$1.2K") and is meant for
+ * marketing-style campaign budget display, not bookkeeping where exact
+ * cents matter.
+ */
+export function formatCents(cents: number, currency = "USD"): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
+}
+
 export function formatPercent(value: number): string {
   return `${value.toFixed(1)}%`;
 }
