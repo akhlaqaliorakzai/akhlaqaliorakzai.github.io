@@ -15,6 +15,7 @@ import {
   listOwnMetricSubmissions,
   listOwnSocialAccounts,
   submitSocialMetrics,
+  syncSocialMetricsFromApi,
   upsertSocialAccount,
 } from "../social/social.service.js";
 import { redeemReferralCodeSchema } from "../referrals/referrals.schemas.js";
@@ -49,6 +50,28 @@ function computeOnboardingComplete(profile: { countryRegion: string | null }, so
   return Boolean(profile.countryRegion) && socialAccounts.some((a) => a.platform === "X");
 }
 
+/**
+ * A simple, transparent 0-100 "how filled in is this profile" signal —
+ * five equally-weighted, genuinely-present-or-not checks. Deliberately
+ * NOT a business rule or eligibility gate (nothing reads this to decide
+ * campaign access) — purely descriptive, for the Profile page's
+ * completeness meter. Never factors in anything that isn't a real,
+ * stored field (no fabricated "engagement" or "quality" component).
+ */
+function computeProfileCompleteness(
+  profile: { displayName: string; countryRegion: string | null; bio: string },
+  socialAccounts: { platform: string }[],
+): number {
+  const checks = [
+    Boolean(profile.displayName.trim()),
+    Boolean(profile.countryRegion),
+    Boolean(profile.bio.trim()),
+    socialAccounts.some((a) => a.platform === "X"),
+    socialAccounts.some((a) => a.platform !== "X"),
+  ];
+  return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+}
+
 // Nests each social account's recent submission history (pending, rejected,
 // and approved alike) — not just `true` — so the Creator Profile page can
 // show a returning creator their real history on first load, without a
@@ -74,7 +97,11 @@ creatorsRouter.get(
 
     if (!profile) throw new HttpError(404, "Creator profile not found.");
 
-    res.json({ profile, onboardingComplete: computeOnboardingComplete(profile, profile.socialAccounts) });
+    res.json({
+      profile,
+      onboardingComplete: computeOnboardingComplete(profile, profile.socialAccounts),
+      profileCompleteness: computeProfileCompleteness(profile, profile.socialAccounts),
+    });
   }),
 );
 
@@ -89,7 +116,11 @@ creatorsRouter.patch(
       include: PROFILE_INCLUDE,
     });
 
-    res.json({ profile, onboardingComplete: computeOnboardingComplete(profile, profile.socialAccounts) });
+    res.json({
+      profile,
+      onboardingComplete: computeOnboardingComplete(profile, profile.socialAccounts),
+      profileCompleteness: computeProfileCompleteness(profile, profile.socialAccounts),
+    });
   }),
 );
 
@@ -142,6 +173,19 @@ creatorsRouter.get(
     const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
     const metrics = await getLatestApprovedMetricsForCreator(creatorProfileId);
     res.json({ metrics });
+  }),
+);
+
+// Genuinely free, officially-supported automatic sync — YouTube only (see
+// social/youtube.service.ts and docs/PHASE5_CREATOR_DISCOVERY.md). Any
+// other platform gets a clear "not available" error, never a fake sync.
+creatorsRouter.post(
+  "/me/social-accounts/:platform/sync",
+  asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnProfileIdOrThrow(req.user!.id);
+    const { platform } = socialPlatformParamSchema.parse(req.params);
+    const result = await syncSocialMetricsFromApi(creatorProfileId, platform, req.user!.id);
+    res.status(201).json(result);
   }),
 );
 

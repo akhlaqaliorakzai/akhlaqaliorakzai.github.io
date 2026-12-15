@@ -1,0 +1,209 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Briefcase, ExternalLink, Share2, Users2 } from "lucide-react";
+import { PageLoader } from "@/components/shared/page-loader";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmptyState } from "@/components/shared/empty-state";
+import { SocialAccountStatusBadge } from "@/features/social/components/social-account-status-badge";
+import { MetricReviewStatusBadge } from "@/features/social/components/metric-review-status-badge";
+import { ReferralStatusBadge } from "@/features/finance/components/referral-status-badge";
+import { CampaignStatusBadge } from "@/features/campaign-management/components/campaign-status-badge";
+import { PARTICIPANT_STATUS_META } from "@/constants/campaign-lifecycle-status";
+import { CAMPAIGN_PLATFORM_META } from "@/constants/campaign-platforms";
+import { APP_ROUTES } from "@/constants/app-routes";
+import { adminDirectoryService } from "@/services/admin-directory.service";
+import type { AdminCreatorDetail } from "@/types/admin-creator";
+import { formatDate } from "@/utils/format";
+
+export default function AdminCreatorDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const [detail, setDetail] = useState<AdminCreatorDetail | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!id) return;
+    adminDirectoryService
+      .getCreatorDetail(id)
+      .then(setDetail)
+      .catch(() => setDetail(null));
+  }, [id]);
+
+  if (detail === undefined) return <PageLoader />;
+
+  if (detail === null) {
+    return (
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center">
+        <h1 className="text-xl font-semibold">Creator not found</h1>
+        <Link to={APP_ROUTES.admin.creators} className="text-sm text-accent-violet hover:underline">
+          Back to creators
+        </Link>
+      </div>
+    );
+  }
+
+  const { creator, referralInfo, participations } = detail;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Link
+        to={APP_ROUTES.admin.creators}
+        className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to creators
+      </Link>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">{creator.displayName}</h1>
+        {!creator.user.isActive && <Badge variant="destructive">Deactivated</Badge>}
+      </div>
+      <p className="-mt-4 text-sm text-muted-foreground">
+        {creator.user.email} · Joined {formatDate(creator.createdAt)}
+      </p>
+
+      <Tabs defaultValue="profile">
+        <TabsList className="flex-wrap">
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="social">Social accounts</TabsTrigger>
+          <TabsTrigger value="referrals">Referrals</TabsTrigger>
+          <TabsTrigger value="campaigns">Campaign participation</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="profile" className="mt-6">
+          <Card className="flex flex-col gap-4 p-5">
+            <div>
+              <p className="text-xs text-muted-foreground">Country / region</p>
+              <p className="font-medium">{creator.countryRegion ?? "Not provided"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Bio</p>
+              <p className="text-sm leading-relaxed">{creator.bio || "No bio provided."}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Referral code</p>
+              <code className="text-sm">{creator.referralCode}</code>
+            </div>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="social" className="mt-6">
+          {creator.socialAccounts.length === 0 ? (
+            <EmptyState
+              icon={Share2}
+              title="No social accounts submitted"
+              description="This creator hasn't added any platform links yet."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {creator.socialAccounts.map((account) => {
+                const meta = CAMPAIGN_PLATFORM_META[account.platform];
+                const Icon = meta.icon;
+                return (
+                  <Card key={account.id} className="flex flex-col gap-3 p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Icon className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium">{meta.label}</span>
+                      </div>
+                      <SocialAccountStatusBadge status={account.status} />
+                    </div>
+                    <a
+                      href={account.profileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex w-fit items-center gap-1.5 text-sm text-accent-violet hover:underline"
+                    >
+                      {account.profileUrl}
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                    {account.metricSubmissions && account.metricSubmissions.length > 0 && (
+                      <div className="flex flex-col gap-1.5 border-t border-border-subtle pt-3">
+                        <p className="text-xs font-medium text-muted-foreground">Statistics history</p>
+                        {account.metricSubmissions.map((submission) => (
+                          <div key={submission.id} className="flex items-center justify-between text-xs">
+                            <span className="text-muted-foreground">
+                              {[
+                                submission.followerCount !== null ? `${submission.followerCount.toLocaleString()} followers` : null,
+                                submission.postCount !== null ? `${submission.postCount.toLocaleString()} posts` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}{" "}
+                              ({submission.source === "API_VERIFIED" ? "API-verified" : "self-reported"}) ·{" "}
+                              {formatDate(submission.createdAt)}
+                            </span>
+                            <MetricReviewStatusBadge status={submission.status} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="referrals" className="mt-6">
+          <div className="flex flex-col gap-4">
+            <Card className="p-5">
+              <h2 className="text-lg font-semibold">Referred by</h2>
+              {referralInfo.referredBy ? (
+                <div className="mt-3 flex items-center justify-between">
+                  <p className="font-medium">{referralInfo.referredBy.referrer.displayName}</p>
+                  <ReferralStatusBadge status={referralInfo.referredBy.status} />
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">Not referred by anyone.</p>
+              )}
+            </Card>
+            <div>
+              <h2 className="text-lg font-semibold">Referrals made</h2>
+              {referralInfo.referralsMade.length === 0 ? (
+                <div className="mt-3">
+                  <EmptyState icon={Users2} title="No referrals made" description="This creator hasn't referred anyone yet." />
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-col gap-2">
+                  {referralInfo.referralsMade.map((r) => (
+                    <Card key={r.id} className="flex items-center justify-between p-4">
+                      <p className="font-medium">{r.referred.displayName}</p>
+                      <ReferralStatusBadge status={r.status} />
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="campaigns" className="mt-6">
+          {participations.length === 0 ? (
+            <EmptyState
+              icon={Briefcase}
+              title="No campaign participation"
+              description="This creator hasn't been accepted into any campaign yet."
+            />
+          ) : (
+            <div className="flex flex-col gap-2">
+              {participations.map((p) => (
+                <Card key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
+                  <div>
+                    <p className="font-medium">{p.campaign?.title}</p>
+                    <p className="text-xs text-muted-foreground">Since {formatDate(p.createdAt)}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {p.campaign?.status && <CampaignStatusBadge status={p.campaign.status} />}
+                    <Badge variant={PARTICIPANT_STATUS_META[p.status].variant}>
+                      {PARTICIPANT_STATUS_META[p.status].label}
+                    </Badge>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

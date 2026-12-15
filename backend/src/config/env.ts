@@ -14,6 +14,12 @@ const envSchema = z.object({
   /// /api/auth/google returns a clear 503 rather than the server failing
   /// to start or silently trusting an unconfigured client.
   GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+
+  /// Optional. A free YouTube Data API v3 key (no billing account
+  /// required — see docs/PHASE5_CREATOR_DISCOVERY.md). When unset, the
+  /// "sync from YouTube" feature is cleanly disabled rather than the
+  /// server failing to start.
+  YOUTUBE_API_KEY: z.string().trim().min(1).optional(),
 });
 
 /**

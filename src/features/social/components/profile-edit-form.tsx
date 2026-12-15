@@ -14,7 +14,7 @@ import { profileEditSchema, type ProfileEditFormValues } from "@/features/social
 
 interface ProfileEditFormProps {
   profile: CreatorProfileDetail;
-  onSaved: (profile: CreatorProfileDetail) => void;
+  onSaved: (profile: CreatorProfileDetail, profileCompleteness?: number) => void;
 }
 
 export function ProfileEditForm({ profile, onSaved }: ProfileEditFormProps) {
@@ -38,8 +38,8 @@ export function ProfileEditForm({ profile, onSaved }: ProfileEditFormProps) {
 
   async function onSubmit(values: ProfileEditFormValues) {
     try {
-      const { profile: updated } = await creatorProfileService.updateMe(values);
-      onSaved(updated);
+      const { profile: updated, profileCompleteness } = await creatorProfileService.updateMe(values);
+      onSaved(updated, profileCompleteness);
       toast.success("Profile updated");
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Couldn't save your profile.";

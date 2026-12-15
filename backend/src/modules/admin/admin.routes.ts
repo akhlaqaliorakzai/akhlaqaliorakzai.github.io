@@ -5,6 +5,8 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { createBrandInvitationSchema } from "./invitations.schemas.js";
 import { createBrandInvitation, listBrandInvitations } from "./invitations.service.js";
+import { listCreatorsQuerySchema } from "./creators-directory.schemas.js";
+import { getCreatorDetailForAdmin, listCreatorsForAdmin } from "./creators-directory.service.js";
 
 export const adminRouter = Router();
 
@@ -16,6 +18,12 @@ export const adminRouter = Router();
 // first, which the role check above already blocks.
 adminRouter.use(requireAuth, requireRole("ADMIN"));
 
+// Unpaginated, filter-less — unchanged since Phase 1. Kept exactly as-is
+// because existing creator-picker dropdowns (assign-participant,
+// create-payment) already depend on this exact flat shape. The new
+// searchable/filterable/paginated directory lives at a separate path
+// below, specifically so this one never has to change shape underneath
+// those pickers.
 adminRouter.get(
   "/creators",
   asyncHandler(async (_req, res) => {
@@ -27,15 +35,24 @@ adminRouter.get(
   }),
 );
 
+// Registered before "/creators/:id" for the same reason as every other
+// "/dashboard"-before-":id" case in this codebase (see
+// campaigns/admin-campaigns.routes.ts's comment) — otherwise ":id" would
+// try (and fail) to treat "search" as a creator id.
+adminRouter.get(
+  "/creators/search",
+  asyncHandler(async (req, res) => {
+    const query = listCreatorsQuerySchema.parse(req.query);
+    const result = await listCreatorsForAdmin(query);
+    res.json(result);
+  }),
+);
+
 adminRouter.get(
   "/creators/:id",
   asyncHandler(async (req, res) => {
-    const creator = await prisma.creatorProfile.findUnique({
-      where: { id: req.params.id },
-      include: { socialAccounts: true, user: { select: { email: true, isActive: true, createdAt: true } } },
-    });
-    if (!creator) throw new HttpError(404, "Creator not found.");
-    res.json({ creator });
+    const result = await getCreatorDetailForAdmin(req.params.id);
+    res.json(result);
   }),
 );
 

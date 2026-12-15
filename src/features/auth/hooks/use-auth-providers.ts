@@ -13,7 +13,7 @@ export function useAuthProviders(): AuthProvidersResponse | null {
         if (active) setProviders(result);
       })
       .catch(() => {
-        if (active) setProviders({ google: { enabled: false }, x: { enabled: false } });
+        if (active) setProviders({ google: { enabled: false }, x: { enabled: false }, youtube: { enabled: false } });
       });
     return () => {
       active = false;

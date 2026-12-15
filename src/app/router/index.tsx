@@ -39,6 +39,7 @@ const BrandCampaignDetailPage = lazy(() => import("@/pages/brand/brand-campaign-
 
 const AdminOverviewPage = lazy(() => import("@/pages/admin/admin-overview-page"));
 const AdminCreatorsPage = lazy(() => import("@/pages/admin/admin-creators-page"));
+const AdminCreatorDetailPage = lazy(() => import("@/pages/admin/admin-creator-detail-page"));
 const AdminBrandsPage = lazy(() => import("@/pages/admin/admin-brands-page"));
 const AdminCampaignsPage = lazy(() => import("@/pages/admin/admin-campaigns-page"));
 const AdminCampaignNewPage = lazy(() => import("@/pages/admin/admin-campaign-new-page"));
@@ -110,6 +111,7 @@ export const router = createBrowserRouter(
           children: [
             { index: true, element: withSuspense(<AdminOverviewPage />) },
             { path: "creators", element: withSuspense(<AdminCreatorsPage />) },
+            { path: "creators/:id", element: withSuspense(<AdminCreatorDetailPage />) },
             { path: "brands", element: withSuspense(<AdminBrandsPage />) },
             { path: "campaigns", element: withSuspense(<AdminCampaignsPage />) },
             { path: "campaigns/new", element: withSuspense(<AdminCampaignNewPage />) },

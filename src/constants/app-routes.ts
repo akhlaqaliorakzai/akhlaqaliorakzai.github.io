@@ -30,6 +30,7 @@ export const APP_ROUTES = {
   admin: {
     root: "/app/admin",
     creators: "/app/admin/creators",
+    creatorDetail: (id: string) => `/app/admin/creators/${id}`,
     brands: "/app/admin/brands",
     campaigns: "/app/admin/campaigns",
     campaignNew: "/app/admin/campaigns/new",

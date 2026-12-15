@@ -55,6 +55,25 @@ referral/wallet/score descriptions are explicitly provisional
 (`docs/PRODUCT_REQUIREMENTS.md` §F-G), so only the underlying record-keeping was built; see
 `docs/OPEN_CLIENT_QUESTIONS.md` §19-23 for exactly what's deferred and why.
 
+**Admin creator discovery and YouTube statistics sync are real** (Phase 5 — see
+`docs/PHASE5_CREATOR_DISCOVERY.md`): a searchable/filterable/paginated admin creator directory
+(`GET /api/admin/creators/search`, a new endpoint added *alongside* the original unpaginated
+`GET /api/admin/creators` — which is kept byte-for-byte unchanged because two existing
+creator-picker dropdowns depend on its exact flat shape) plus a creator detail view aggregating
+profile, social accounts + metric history, referral info, and campaign participation. **YouTube
+is the one platform with a genuinely free, officially-supported statistics API** (an API key,
+no OAuth, no billing account, confirmed against Google's current docs) — creators can sync real
+subscriber/video counts directly (`POST /api/creators/me/social-accounts/YOUTUBE/sync`), which
+is the first and only place `SocialAccountStatus.METRICS_API_VERIFIED` /
+`SocialMetricSource.API_VERIFIED` are ever set; every other platform (Instagram, Binance Square,
+CoinMarketCap, X) stays self-reported-only, each with its own documented reason it can't be
+automated today (no free API, Meta App Review required, etc. — see
+`docs/PHASE5_CREATOR_DISCOVERY.md` §3). A profile-completeness percentage (0-100, five
+equally-weighted real-field checks, never an eligibility gate) was added to the Creator Portal's
+profile page. The public `/creators` directory was deliberately left unchanged — still Phase-0
+illustrative mock data, same treatment as the public `/tracking` page (see
+`docs/OPEN_CLIENT_QUESTIONS.md` §24).
+
 ## Commands
 
 ```bash
@@ -153,15 +172,17 @@ as proof an endpoint is actually protected.
 
 Per-role nav items and routes are centralized the same way the public site does it:
 `src/constants/app-routes.ts` (`APP_ROUTES`) and `src/constants/app-navigation.ts`
-(`PORTAL_NAV_ITEMS`, `PORTAL_ROOT`, one array per `Role`). The 25 portal pages under
+(`PORTAL_NAV_ITEMS`, `PORTAL_ROOT`, one array per `Role`). The 26 portal pages under
 `src/pages/{creator,brand,admin}/` are a mix: campaign-related pages (`overview`, `campaigns`,
 `campaigns/:id`, `campaigns/new`, `campaigns/:id/edit`, `submissions`) are real, backed by the
 Phase 2 campaign management system (`docs/CAMPAIGN_SYSTEM.md`); the creator `profile`/`analytics`
 and admin `social-metrics` pages are real, backed by Phase 3
 (`docs/SOCIAL_AUTH_AND_ANALYTICS.md`); the creator `referrals`/`wallet`/`earnings` and admin
 `referrals`/`payouts` pages are real, backed by Phase 4
-(`docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md`). The rest (`impact-card`, admin
-`creators`/`brands`/`success-stories`/`support`, brand `profile`) are still routed, role-guarded
+(`docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md`); the admin `creators` list page and the new
+`creators/:id` detail page are real, backed by Phase 5's searchable creator directory
+(`docs/PHASE5_CREATOR_DISCOVERY.md`). The rest (`impact-card`, admin
+`brands`/`success-stories`/`support`, brand `profile`) are still routed, role-guarded
 placeholders, each rendering the shared `PortalPlaceholder` component
 (`src/components/shared/portal-placeholder.tsx`) with page-specific copy, to be replaced
 individually as later roadmap phases land. Don't confuse this shared placeholder with
@@ -191,9 +212,11 @@ src/
     campaign-management/  real Phase 2 campaign system UI: status/application/submission badges,
                   shared create/edit CampaignForm, per-role panels under components/{admin,creator,brand}/
     social/       real Phase 3 social-account/statistics UI: profile edit form, onboarding banner,
-                  per-platform SocialAccountCard (profile URL + manual metrics submission/history),
-                  MetricsTrendChart, AdminSocialMetricsPanel (review queue) — see
-                  docs/SOCIAL_AUTH_AND_ANALYTICS.md
+                  per-platform SocialAccountCard (profile URL + manual metrics submission/history,
+                  plus Phase 5's real "Sync from YouTube" button where enabled),
+                  MetricsTrendChart, AdminSocialMetricsPanel (review queue), plus Phase 5's
+                  ProfileCompletenessMeter and ProfileVisibilityCard — see
+                  docs/SOCIAL_AUTH_AND_ANALYTICS.md and docs/PHASE5_CREATOR_DISCOVERY.md
     finance/      real Phase 4 referral/wallet/payment UI: status badges, ReferralCodeCard,
                   RedeemReferralForm, AddWalletDialog, WalletCard, CreatePaymentDialog,
                   AdminReferralsPanel, AdminPaymentsPanel, AdminWalletsList — see
@@ -205,19 +228,23 @@ src/
     creator/      campaigns/campaigns:id/overview (Phase 2), profile/analytics (Phase 3), and
                   referrals/wallet/earnings (Phase 4) are real; impact-card is a placeholder
     brand/        campaigns/campaigns:id/overview are real (Phase 2); profile is a placeholder
-    admin/        campaigns*/submissions/overview (Phase 2), social-metrics (Phase 3), and
-                  referrals/payouts (Phase 4) are real; creators/brands/success-stories/support
-                  are placeholders
+    admin/        campaigns*/submissions/overview (Phase 2), social-metrics (Phase 3),
+                  referrals/payouts (Phase 4), and creators/creators:id (Phase 5) are real;
+                  brands/success-stories/support are placeholders
   data/           static mock datasets (projects, creators, tracking, pricing, faq, stats)
   services/       async "repository" functions wrapping data/ (see below), plus
                   api-client.ts (real fetch wrapper: credentials+CSRF, see backend/),
                   auth.service.ts (real calls to backend/src/modules/auth, incl. Google sign-in),
-                  creator-profile.service.ts / admin-social-metrics.service.ts (Phase 3),
-                  creator-finance.service.ts / admin-finance.service.ts (Phase 4)
+                  creator-profile.service.ts / admin-social-metrics.service.ts (Phase 3, extended
+                  in Phase 5 with profileCompleteness + syncSocialAccount()),
+                  creator-finance.service.ts / admin-finance.service.ts (Phase 4),
+                  admin-directory.service.ts (Phase 5's searchCreators()/getCreatorDetail(),
+                  added alongside — not replacing — its existing listCreators()/listBrands())
   types/          shared domain interfaces (Project, Creator, CampaignOverview, PricingPlan,
-                  FaqItem, auth.ts: Role/Session) plus campaign-management.ts, social.ts, and
-                  finance.ts (all real-backend-model types, deliberately excluded from this
-                  barrel — see each file's own header comment for why)
+                  FaqItem, auth.ts: Role/Session) plus campaign-management.ts, social.ts,
+                  finance.ts, and admin-creator.ts (Phase 5) — all real-backend-model types,
+                  deliberately excluded from this barrel — see each file's own header comment
+                  for why
   hooks/          cross-cutting hooks (use-section-nav, use-active-section, use-local-storage,
                   use-google-identity-script, ...)
   constants/      routes, sections, navigation, app-routes, app-navigation, platform→icon map,
@@ -257,12 +284,13 @@ doesn't rewrite them at runtime, so backend imports are always relative with exp
 extensions (even though the source files are `.ts`); don't reintroduce `@/*` there without also
 adding a path-rewriting build step. `backend/prisma/migrations/` is hand-authored SQL for the
 initial auth schema, the Phase 2 campaign-management schema, the Phase 3 social-auth/metrics
-schema, and the Phase 4 referral/wallet/payment schema (see the comment at the top of each
-migration file for why — a sandbox-specific constraint, not a recommendation) — on a normal
-machine, `prisma migrate dev` generates these normally; treat the existing migrations as the
-committed baseline, not something to regenerate.
+schema, the Phase 4 referral/wallet/payment schema, and Phase 5's single-value `AuditAction`
+enum addition (see the comment at the top of each migration file for why — a sandbox-specific
+constraint, not a recommendation) — on a normal machine, `prisma migrate dev` generates these
+normally; treat the existing migrations as the committed baseline, not something to regenerate.
 Also now depends on `google-auth-library` (official, free, open-source — verifies Google ID
-tokens server-side; see `docs/SOCIAL_AUTH_AND_ANALYTICS.md`).
+tokens server-side; see `docs/SOCIAL_AUTH_AND_ANALYTICS.md`). Phase 5's YouTube sync uses only
+native `fetch` — no new HTTP client dependency.
 
 ### Design system
 
@@ -310,14 +338,16 @@ Components in `components/ui/` follow shadcn/ui conventions (Radix primitives + 
 
 - Test coverage: frontend route/role-isolation + auth provider (17 tests — two pre-existing
   nav-item-count assertions were updated for Phase 3's two new real nav items, but no new RTL
-  tests were added for the Phase 2/3/4 screens themselves; see `docs/CAMPAIGN_SYSTEM.md` §10 and
-  `docs/SOCIAL_AUTH_AND_ANALYTICS.md` §10), backend auth + authorization + brand-invitation + full
-  campaign management + Google sign-in/account-linking + social-metrics submission/review +
-  referrals/wallets/payments (169 tests, via Supertest, against a real Postgres test database —
-  see `backend/tests/`; `google-auth-library` is mocked, so no test ever makes a real network call
-  to Google, and none calls X at all since no X code exists). Does not yet cover the original
-  public-site features (projects/creators/tracking/etc.) — those are still only verified by
-  build/lint/manual browsing.
+  tests were added for the Phase 2/3/4/5 screens themselves; see `docs/CAMPAIGN_SYSTEM.md` §10,
+  `docs/SOCIAL_AUTH_AND_ANALYTICS.md` §10, and `docs/PHASE5_CREATOR_DISCOVERY.md` §8), backend
+  auth + authorization + brand-invitation + full campaign management + Google sign-in/account-
+  linking + social-metrics submission/review + referrals/wallets/payments + Phase 5's admin
+  creator directory/detail + YouTube statistics sync (199 tests, via Supertest, against a real
+  Postgres test database — see `backend/tests/`; `google-auth-library` is mocked, so no test ever
+  makes a real network call to Google, and `fetch` is mocked for every YouTube sync test, so none
+  ever calls Google's YouTube Data API or X at all). Does not yet cover the original public-site
+  features (projects/creators/tracking/etc.) — those are still only verified by build/lint/manual
+  browsing.
 - Browser-level UI verification (console errors, visual rendering, click-through nav flows) could
   not be completed in this sandboxed environment — Playwright's Chromium download stalled with no
   network route to its CDN (same Application Control restriction mentioned under "Backend"

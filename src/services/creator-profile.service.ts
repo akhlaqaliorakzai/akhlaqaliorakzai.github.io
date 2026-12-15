@@ -23,6 +23,7 @@ export interface SubmitSocialMetricsInput {
 interface MeResponse {
   profile: CreatorProfileDetail;
   onboardingComplete: boolean;
+  profileCompleteness: number;
 }
 
 /** Thin wrapper over backend/src/modules/creators/creators.routes.ts (the "/me*" routes) + modules/social/*. */
@@ -66,5 +67,12 @@ export const creatorProfileService = {
   async getLatestMetrics(): Promise<LatestMetricsEntry[]> {
     const { metrics } = await apiClient.get<{ metrics: LatestMetricsEntry[] }>("/api/creators/me/metrics");
     return metrics;
+  },
+
+  /** YouTube-only for now — the one platform with a genuinely free, official statistics API. See docs/PHASE5_CREATOR_DISCOVERY.md. */
+  async syncSocialAccount(
+    platform: CampaignPlatform,
+  ): Promise<{ account: CreatorSocialAccount; submission: SocialMetricSubmission }> {
+    return apiClient.post(`/api/creators/me/social-accounts/${platform}/sync`);
   },
 };

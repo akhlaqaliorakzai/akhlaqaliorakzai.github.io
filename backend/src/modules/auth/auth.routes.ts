@@ -9,6 +9,7 @@ import { findOrCreateOrLinkGoogleUser, isGoogleSignInConfigured, verifyGoogleIdT
 import { prisma } from "../../db/prisma.js";
 import { acceptBrandInvitationSchema } from "../admin/invitations.schemas.js";
 import { acceptBrandInvitation, getInvitationPreview } from "../admin/invitations.service.js";
+import { isYoutubeSyncConfigured } from "../social/youtube.service.js";
 
 export const authRouter = Router();
 
@@ -60,10 +61,11 @@ authRouter.post(
   }),
 );
 
-// Public: lets the frontend show real sign-in buttons only for what's
-// actually configured/implemented, instead of a broken or fake one. See
-// docs/SOCIAL_AUTH_AND_ANALYTICS.md for the feasibility findings behind
-// X's permanently-disabled state.
+// Public: lets the frontend show real sign-in buttons/sync actions only
+// for what's actually configured/implemented, instead of a broken or fake
+// one. See docs/SOCIAL_AUTH_AND_ANALYTICS.md for the feasibility findings
+// behind X's permanently-disabled state, and
+// docs/PHASE5_CREATOR_DISCOVERY.md for the YouTube entry.
 authRouter.get(
   "/providers",
   asyncHandler(async (_req, res) => {
@@ -80,6 +82,9 @@ authRouter.get(
           "apps). Disabled under the zero-paid-services policy — see " +
           "docs/SOCIAL_AUTH_AND_ANALYTICS.md.",
       },
+      youtube: isYoutubeSyncConfigured()
+        ? { enabled: true }
+        : { enabled: false, reason: "YouTube sync is not configured on this server yet." },
     });
   }),
 );

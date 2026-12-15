@@ -111,6 +111,7 @@ enum AuditAction {
   WALLET_REMOVED
   PAYMENT_RECORD_CREATED
   PAYMENT_STATUS_CHANGED
+  SOCIAL_METRIC_API_SYNCED
 }
 
 /// Campaigns are admin-created and admin-operated (Creator League's internal

@@ -36,6 +36,7 @@ export interface AuthProviderStatus {
 export interface AuthProvidersResponse {
   google: AuthProviderStatus;
   x: AuthProviderStatus;
+  youtube: AuthProviderStatus;
 }
 
 /**

@@ -2,7 +2,11 @@ import type { Prisma, SocialPlatform } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { writeAuditLog } from "../../utils/audit.js";
+import { fetchYoutubeChannelStats, parseYoutubeChannelRef } from "./youtube.service.js";
 import type { ListSocialMetricsQuery, SubmitSocialMetricsInput } from "./social.schemas.js";
+
+/** A creator can trigger at most one real sync per platform per hour — self-limiting against the shared daily API quota, not a security control. */
+const SYNC_COOLDOWN_MS = 60 * 60 * 1000;
 
 /**
  * Single source of truth for "how a social account's submission history
@@ -157,6 +161,65 @@ export async function listSocialMetricSubmissionsForAdmin(filters: ListSocialMet
     total,
     totalPages: Math.max(1, Math.ceil(total / filters.pageSize)),
   };
+}
+
+/**
+ * Automatic, API-sourced sync — currently YouTube only, the one platform
+ * with a genuinely free, officially-supported statistics endpoint (see
+ * youtube.service.ts and docs/PHASE5_CREATOR_DISCOVERY.md). Every other
+ * platform throws a clear "not available" error rather than pretending to
+ * sync — there is no scraping fallback anywhere in this function.
+ *
+ * Unlike a self-reported submission, an API-sourced reading is
+ * auto-approved: it was never a human's claim to be judged, it's a direct
+ * reading from the platform's own official endpoint, so there's nothing
+ * for an admin to adjudicate. `source: API_VERIFIED` and the account's
+ * `status: METRICS_API_VERIFIED` are the only two places in this entire
+ * codebase that ever get set to those values — see
+ * docs/SOCIAL_AUTH_AND_ANALYTICS.md for why every other platform stays
+ * self-reported-only.
+ */
+export async function syncSocialMetricsFromApi(creatorProfileId: string, platform: SocialPlatform, actorUserId: string) {
+  if (platform !== "YOUTUBE") {
+    throw new HttpError(400, "Automatic sync isn't available for this platform yet.");
+  }
+
+  const account = await getOwnSocialAccountOrThrow(creatorProfileId, platform);
+
+  if (account.lastSyncedAt && Date.now() - account.lastSyncedAt.getTime() < SYNC_COOLDOWN_MS) {
+    const retryAt = new Date(account.lastSyncedAt.getTime() + SYNC_COOLDOWN_MS);
+    throw new HttpError(429, `You can sync again after ${retryAt.toISOString()}.`);
+  }
+
+  const ref = parseYoutubeChannelRef(account.profileUrl);
+  const stats = await fetchYoutubeChannelStats(ref);
+
+  const [updatedAccount, submission] = await prisma.$transaction([
+    prisma.creatorSocialAccount.update({
+      where: { id: account.id },
+      data: { status: "METRICS_API_VERIFIED", platformUserId: stats.channelId, lastSyncedAt: new Date() },
+    }),
+    prisma.socialMetricSubmission.create({
+      data: {
+        socialAccountId: account.id,
+        followerCount: stats.subscriberCount,
+        postCount: stats.videoCount,
+        source: "API_VERIFIED",
+        status: "APPROVED",
+        reviewedAt: new Date(),
+      },
+    }),
+  ]);
+
+  await writeAuditLog({
+    actorUserId,
+    action: "SOCIAL_METRIC_API_SYNCED",
+    targetType: "SocialMetricSubmission",
+    targetId: submission.id,
+    metadata: { platform, channelId: stats.channelId },
+  });
+
+  return { account: updatedAccount, submission };
 }
 
 export async function reviewSocialMetricSubmission(

@@ -273,3 +273,51 @@ guessing the wrong shape now means reworking it later anyway.
 admin's own description of why they're recording this payment) and doesn't block anything; a
 structured reference can be added once there's a real source (an approved submission, a calculated
 commission) to link to.
+
+## Phase 5 — Creator Discovery, Profiles & Social Platforms
+
+### 24. Should the public `/creators` directory ever show real registered creators?
+
+**What needs deciding:** `/creators` and `/creators/:slug` are still, as of Phase 5, 100%
+Phase-0 mock data (`src/data/creators.ts`) — fabricated engagement rate, audience size, rank,
+rate-per-post, recent content, and campaign history, none of it backed by the real `CreatorProfile`
+table. This was true before Phase 5 and remains true after it — no Phase 5 work touched these
+pages or their data source.
+**Why it matters:** Converting this page to show real creators would mean either (a) exposing
+early/sparse real signups before the platform has meaningful public traction, or (b) a significant
+UI rework to remove fields that have no real equivalent (engagement rate, rank, audience size —
+none of this exists for a real creator without the scoring/analytics work that's still blocked on
+`docs/OPEN_CLIENT_QUESTIONS.md` §1/§22). This is a product decision about *when* and *what* to show
+publicly, not an engineering one.
+**Can we proceed without it?** Yes — this page is treated the same way `/tracking` already is (see
+question #10 above): a public, illustrative marketing page, not a live product surface, until the
+client says otherwise. No real creator's private data is at risk either way, since nothing real is
+displayed. If/when the client wants it converted, the honest version would show only: display name,
+bio, and platform links the creator has added — nothing fabricated, and no `countryRegion` (private
+per `docs/SECURITY_AND_PRIVACY.md` §4).
+
+### 25. Is Meta App Review + business verification something the client is prepared to pursue for Instagram?
+
+**What needs deciding:** Instagram's Basic Display API was deprecated in December 2024; the only
+remaining option (Graph API) requires the connected account to be a Professional (Business/Creator)
+account, a registered Meta Developer App, and — to read *any* creator's account other than the
+developer's own test account — **Advanced Access**, which requires Meta App Review, business
+verification, and a submitted screencast demo. This is a business/compliance process with real
+lead time, not a coding task.
+**Why it matters:** Nothing about this is paid (Meta doesn't charge per call), but it can't be
+completed inside an engineering sprint — it requires the client's business entity to go through
+Meta's formal review.
+**Can we proceed without it?** Yes — Instagram statistics stay in the existing manual
+self-reported + admin-review workflow (`docs/SOCIAL_AUTH_AND_ANALYTICS.md`) until/unless the
+client completes Meta's review process. No Instagram API code was written.
+
+### 26. Binance Square and CoinMarketCap — confirmed: no automatable path exists today
+
+**What needs deciding:** Nothing — this is a factual finding, not a decision. Binance Square's
+official API is publish-only (posting your own content); there is no official endpoint to read
+another account's follower count or posts. CoinMarketCap is a market-data aggregator with no
+creator-follower concept at all (already flagged as ambiguous in question #2). Neither platform
+offers a legitimate, scrapable-free path to real statistics.
+**Why it matters:** Confirms the existing manual-submission workflow is the only honest option for
+these two platforms for the foreseeable future, not just "for now."
+**Can we proceed without it?** Yes — no action needed; this isn't blocking anything.
