@@ -51,6 +51,7 @@ const AdminReferralsPage = lazy(() => import("@/pages/admin/admin-referrals-page
 const AdminPayoutsPage = lazy(() => import("@/pages/admin/admin-payouts-page"));
 const AdminSuccessStoriesPage = lazy(() => import("@/pages/admin/admin-success-stories-page"));
 const AdminSupportPage = lazy(() => import("@/pages/admin/admin-support-page"));
+const AdminAuditLogPage = lazy(() => import("@/pages/admin/admin-audit-log-page"));
 
 function withSuspense(element: React.ReactNode) {
   return <Suspense fallback={<PageLoader />}>{element}</Suspense>;
@@ -123,6 +124,7 @@ export const router = createBrowserRouter(
             { path: "payouts", element: withSuspense(<AdminPayoutsPage />) },
             { path: "success-stories", element: withSuspense(<AdminSuccessStoriesPage />) },
             { path: "support", element: withSuspense(<AdminSupportPage />) },
+            { path: "audit-log", element: withSuspense(<AdminAuditLogPage />) },
           ],
         },
         { path: "*", element: withSuspense(<PortalNotFoundPage />) },

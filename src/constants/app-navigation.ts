@@ -6,6 +6,7 @@ import {
   Building2,
   CircleDollarSign,
   FileCheck2,
+  History,
   LayoutDashboard,
   LifeBuoy,
   Share2,
@@ -52,6 +53,7 @@ const ADMIN_NAV_ITEMS: PortalNavItem[] = [
   { label: "Payouts", path: APP_ROUTES.admin.payouts, icon: Banknote },
   { label: "Success stories", path: APP_ROUTES.admin.successStories, icon: Trophy },
   { label: "Support", path: APP_ROUTES.admin.support, icon: LifeBuoy },
+  { label: "Audit log", path: APP_ROUTES.admin.auditLog, icon: History },
 ];
 
 export const PORTAL_NAV_ITEMS: Record<Role, PortalNavItem[]> = {

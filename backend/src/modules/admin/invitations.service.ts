@@ -44,8 +44,16 @@ export async function createBrandInvitation(adminUserId: string, input: CreateBr
   return { invitation, rawToken };
 }
 
+/**
+ * `expired` is computed on read, never persisted — mirrors
+ * `findValidInvitationByToken`'s existing expiry check below, just surfaced
+ * to the admin UI instead of only gating acceptance. A still-PENDING
+ * invitation whose `expiresAt` has passed is reported as expired without
+ * writing `InvitationStatus.EXPIRED` to the row, so there's no second
+ * write path to keep in sync with the accept flow's own check.
+ */
 export async function listBrandInvitations() {
-  return prisma.brandInvitation.findMany({
+  const invitations = await prisma.brandInvitation.findMany({
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -61,6 +69,60 @@ export async function listBrandInvitations() {
       // tokenHash intentionally excluded — never returned by any endpoint.
     },
   });
+
+  const now = Date.now();
+  return invitations.map((invitation) => ({
+    ...invitation,
+    expired: invitation.status === "PENDING" && invitation.expiresAt.getTime() < now,
+  }));
+}
+
+/**
+ * Admin-only anti-fraud/cleanup action — e.g. the invitation was sent to
+ * the wrong email, or the admin wants to withdraw an offer before it's
+ * accepted. Only a still-PENDING invitation can be revoked: an ACCEPTED
+ * one already has a real brand account (revoking it here would do
+ * nothing to that account — see the account-deactivation endpoints for
+ * the actual way to disable a brand's access), and REVOKED/EXPIRED are
+ * already terminal.
+ */
+export async function revokeBrandInvitation(invitationId: string, adminUserId: string) {
+  const invitation = await prisma.brandInvitation.findUnique({ where: { id: invitationId } });
+  if (!invitation) {
+    throw new HttpError(404, "Invitation not found.");
+  }
+  if (invitation.status !== "PENDING") {
+    throw new HttpError(409, `This invitation is already ${invitation.status.toLowerCase()}.`);
+  }
+
+  const updated = await prisma.brandInvitation.update({
+    where: { id: invitationId },
+    data: { status: "REVOKED" },
+    // Same exclusion as listBrandInvitations — tokenHash is never returned
+    // by any endpoint, even though knowing the hash alone can't be used to
+    // accept the invitation (acceptance needs the raw token, not the hash).
+    select: {
+      id: true,
+      email: true,
+      companyName: true,
+      contactName: true,
+      status: true,
+      expiresAt: true,
+      acceptedAt: true,
+      createdAt: true,
+      referredByCreatorId: true,
+    },
+  });
+
+  await writeAuditLog({
+    actorUserId: adminUserId,
+    action: "BRAND_INVITATION_REVOKED",
+    targetType: "BrandInvitation",
+    targetId: invitation.id,
+    metadata: { email: invitation.email, companyName: invitation.companyName },
+  });
+
+  return updated;
 }
 
 async function findValidInvitationByToken(rawToken: string) {

@@ -74,6 +74,22 @@ profile page. The public `/creators` directory was deliberately left unchanged �
 illustrative mock data, same treatment as the public `/tracking` page (see
 `docs/OPEN_CLIENT_QUESTIONS.md` §24).
 
+**Admin account/access management is real** (Phase 6 — see
+`docs/PHASE6_ADMIN_ACCOUNT_MANAGEMENT.md`): three features that were half-built in earlier phases
+(a schema enum value, a security check, or a write-only log, each with no route ever using it)
+are now finished. Brand invitations can be revoked
+(`POST /api/admin/brand-invitations/:id/revoke`) and a still-pending invitation past its deadline
+is reported as `expired` on read (never persisted as a second write path). Admin can deactivate or
+reactivate a creator or brand account (`POST /api/admin/{creators,brands}/:id/status`) — the
+enforcement (`require-auth.ts` re-checking `User.isActive` on every request) already existed since
+Phase 1; this phase only added the trigger, and deactivation deliberately never cascades into a
+deactivated account's existing campaigns/payments/wallets. A new read-only admin audit log viewer
+(`GET /api/admin/audit-log`) surfaces `AuditLog` rows that every phase has been writing since
+Phase 1 with no prior way to see them. `/app/admin/brands` is no longer a placeholder. **No
+password-reset flow and no notification system were built** — both would need a product/policy
+decision not recorded anywhere in this project's documentation, so both are recorded as open
+questions (`docs/OPEN_CLIENT_QUESTIONS.md` §27-28) rather than guessed at.
+
 ## Commands
 
 ```bash
@@ -172,22 +188,23 @@ as proof an endpoint is actually protected.
 
 Per-role nav items and routes are centralized the same way the public site does it:
 `src/constants/app-routes.ts` (`APP_ROUTES`) and `src/constants/app-navigation.ts`
-(`PORTAL_NAV_ITEMS`, `PORTAL_ROOT`, one array per `Role`). The 26 portal pages under
+(`PORTAL_NAV_ITEMS`, `PORTAL_ROOT`, one array per `Role`). The 28 portal pages under
 `src/pages/{creator,brand,admin}/` are a mix: campaign-related pages (`overview`, `campaigns`,
 `campaigns/:id`, `campaigns/new`, `campaigns/:id/edit`, `submissions`) are real, backed by the
 Phase 2 campaign management system (`docs/CAMPAIGN_SYSTEM.md`); the creator `profile`/`analytics`
 and admin `social-metrics` pages are real, backed by Phase 3
 (`docs/SOCIAL_AUTH_AND_ANALYTICS.md`); the creator `referrals`/`wallet`/`earnings` and admin
 `referrals`/`payouts` pages are real, backed by Phase 4
-(`docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md`); the admin `creators` list page and the new
+(`docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md`); the admin `creators` list page and the
 `creators/:id` detail page are real, backed by Phase 5's searchable creator directory
-(`docs/PHASE5_CREATOR_DISCOVERY.md`). The rest (`impact-card`, admin
-`brands`/`success-stories`/`support`, brand `profile`) are still routed, role-guarded
-placeholders, each rendering the shared `PortalPlaceholder` component
-(`src/components/shared/portal-placeholder.tsx`) with page-specific copy, to be replaced
-individually as later roadmap phases land. Don't confuse this shared placeholder with
-`EmptyState` (used for "no search results" inside an already-working feature) — they solve
-different problems.
+(`docs/PHASE5_CREATOR_DISCOVERY.md`); the admin `brands` page (invitation create/list/revoke,
+account activation) and the new `audit-log` page are real, backed by Phase 6
+(`docs/PHASE6_ADMIN_ACCOUNT_MANAGEMENT.md`). The rest (`impact-card`, admin
+`success-stories`/`support`, brand `profile`) are still routed, role-guarded placeholders, each
+rendering the shared `PortalPlaceholder` component (`src/components/shared/portal-placeholder.tsx`)
+with page-specific copy, to be replaced individually as later roadmap phases land. Don't confuse
+this shared placeholder with `EmptyState` (used for "no search results" inside an
+already-working feature) — they solve different problems.
 
 ### Feature-oriented structure
 
@@ -200,7 +217,8 @@ src/
   components/
     ui/           hand-built shadcn-style primitives (button, card, dialog, select, tabs, ...)
     shared/       cross-feature building blocks (Container, SectionHeading, EntityAvatar,
-                  EmptyState, PortalPlaceholder, Footer, PageLoader, ThemeToggle)
+                  EmptyState, PortalPlaceholder, Footer, PageLoader, ThemeToggle, ConfirmDialog,
+                  AccountStatusToggle (Phase 6, shared by the creator-detail and brands pages))
     navigation/   Navbar, MobileNav (public), PortalSidebar (authenticated shell)
     sections/     homepage-only section components (one file per HOME_SECTIONS entry)
   features/
@@ -221,6 +239,8 @@ src/
                   RedeemReferralForm, AddWalletDialog, WalletCard, CreatePaymentDialog,
                   AdminReferralsPanel, AdminPaymentsPanel, AdminWalletsList — see
                   docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md
+    admin/        real Phase 6 UI: CreateInvitationDialog (two-step: form, then one-time
+                  copyable acceptance link) — see docs/PHASE6_ADMIN_ACCOUNT_MANAGEMENT.md
     tracking/     PerformanceAreaChart (Recharts), StatTile, CreatorPerformanceTable, ApprovalHistory
     pricing/      PricingCard
     faq/          FaqAccordion
@@ -229,8 +249,8 @@ src/
                   referrals/wallet/earnings (Phase 4) are real; impact-card is a placeholder
     brand/        campaigns/campaigns:id/overview are real (Phase 2); profile is a placeholder
     admin/        campaigns*/submissions/overview (Phase 2), social-metrics (Phase 3),
-                  referrals/payouts (Phase 4), and creators/creators:id (Phase 5) are real;
-                  brands/success-stories/support are placeholders
+                  referrals/payouts (Phase 4), creators/creators:id (Phase 5), and
+                  brands/audit-log (Phase 6) are real; success-stories/support are placeholders
   data/           static mock datasets (projects, creators, tracking, pricing, faq, stats)
   services/       async "repository" functions wrapping data/ (see below), plus
                   api-client.ts (real fetch wrapper: credentials+CSRF, see backend/),
@@ -239,10 +259,14 @@ src/
                   in Phase 5 with profileCompleteness + syncSocialAccount()),
                   creator-finance.service.ts / admin-finance.service.ts (Phase 4),
                   admin-directory.service.ts (Phase 5's searchCreators()/getCreatorDetail(),
-                  added alongside — not replacing — its existing listCreators()/listBrands())
+                  added alongside — not replacing — its existing listCreators()/listBrands();
+                  extended in Phase 6 with createBrandInvitation()/listBrandInvitations()/
+                  revokeBrandInvitation(), setCreatorActiveStatus()/setBrandActiveStatus(), and
+                  listAuditLog())
   types/          shared domain interfaces (Project, Creator, CampaignOverview, PricingPlan,
                   FaqItem, auth.ts: Role/Session) plus campaign-management.ts, social.ts,
-                  finance.ts, and admin-creator.ts (Phase 5) — all real-backend-model types,
+                  finance.ts, admin-creator.ts (Phase 5), and admin-account.ts (Phase 6:
+                  AdminBrandInvitation, AuditLogEntry) — all real-backend-model types,
                   deliberately excluded from this barrel — see each file's own header comment
                   for why
   hooks/          cross-cutting hooks (use-section-nav, use-active-section, use-local-storage,
@@ -284,10 +308,11 @@ doesn't rewrite them at runtime, so backend imports are always relative with exp
 extensions (even though the source files are `.ts`); don't reintroduce `@/*` there without also
 adding a path-rewriting build step. `backend/prisma/migrations/` is hand-authored SQL for the
 initial auth schema, the Phase 2 campaign-management schema, the Phase 3 social-auth/metrics
-schema, the Phase 4 referral/wallet/payment schema, and Phase 5's single-value `AuditAction`
-enum addition (see the comment at the top of each migration file for why — a sandbox-specific
-constraint, not a recommendation) — on a normal machine, `prisma migrate dev` generates these
-normally; treat the existing migrations as the committed baseline, not something to regenerate.
+schema, the Phase 4 referral/wallet/payment schema, Phase 5's single-value `AuditAction` enum
+addition, and Phase 6's two-value `AuditAction` addition for account activation (see the comment
+at the top of each migration file for why — a sandbox-specific constraint, not a recommendation)
+— on a normal machine, `prisma migrate dev` generates these normally; treat the existing
+migrations as the committed baseline, not something to regenerate.
 Also now depends on `google-auth-library` (official, free, open-source — verifies Google ID
 tokens server-side; see `docs/SOCIAL_AUTH_AND_ANALYTICS.md`). Phase 5's YouTube sync uses only
 native `fetch` — no new HTTP client dependency.
@@ -336,18 +361,19 @@ Components in `components/ui/` follow shadcn/ui conventions (Radix primitives + 
 
 ## Known limitations
 
-- Test coverage: frontend route/role-isolation + auth provider (17 tests — two pre-existing
-  nav-item-count assertions were updated for Phase 3's two new real nav items, but no new RTL
-  tests were added for the Phase 2/3/4/5 screens themselves; see `docs/CAMPAIGN_SYSTEM.md` §10,
-  `docs/SOCIAL_AUTH_AND_ANALYTICS.md` §10, and `docs/PHASE5_CREATOR_DISCOVERY.md` §8), backend
-  auth + authorization + brand-invitation + full campaign management + Google sign-in/account-
+- Test coverage: frontend route/role-isolation + auth provider (17 tests — nav-item-count
+  assertions were updated for Phase 3's and Phase 6's new real nav items, but no new RTL tests
+  were added for the Phase 2-6 screens themselves; see `docs/CAMPAIGN_SYSTEM.md` §10,
+  `docs/SOCIAL_AUTH_AND_ANALYTICS.md` §10, `docs/PHASE5_CREATOR_DISCOVERY.md` §8, and
+  `docs/PHASE6_ADMIN_ACCOUNT_MANAGEMENT.md` §7), backend auth + authorization + brand-invitation
+  lifecycle (create/accept/revoke/expiry) + full campaign management + Google sign-in/account-
   linking + social-metrics submission/review + referrals/wallets/payments + Phase 5's admin
-  creator directory/detail + YouTube statistics sync (199 tests, via Supertest, against a real
-  Postgres test database — see `backend/tests/`; `google-auth-library` is mocked, so no test ever
-  makes a real network call to Google, and `fetch` is mocked for every YouTube sync test, so none
-  ever calls Google's YouTube Data API or X at all). Does not yet cover the original public-site
-  features (projects/creators/tracking/etc.) — those are still only verified by build/lint/manual
-  browsing.
+  creator directory/detail + YouTube statistics sync + Phase 6's account activation/audit log
+  viewer (234 tests, via Supertest, against a real Postgres test database — see
+  `backend/tests/`; `google-auth-library` is mocked, so no test ever makes a real network call to
+  Google, and `fetch` is mocked for every YouTube sync test, so none ever calls Google's YouTube
+  Data API or X at all). Does not yet cover the original public-site features
+  (projects/creators/tracking/etc.) — those are still only verified by build/lint/manual browsing.
 - Browser-level UI verification (console errors, visual rendering, click-through nav flows) could
   not be completed in this sandboxed environment — Playwright's Chromium download stalled with no
   network route to its CDN (same Application Control restriction mentioned under "Backend"
@@ -362,5 +388,6 @@ Components in `components/ui/` follow shadcn/ui conventions (Radix primitives + 
   `zod@4`, a breaking major-version upgrade that would touch every existing form schema on both
   sides — deliberately not done as a drive-by part of this milestone. Treat as a tracked, open
   item, not something to silently ignore or silently force.
-- No admin UI exists yet for creating brand invitations — use the API directly (see
-  `docs/LOCAL_SETUP.md`). `/app/admin/brands` is still a placeholder page.
+- No self-serve password reset and no notification system (email or in-app) exist yet — both
+  would need a product/policy decision not recorded anywhere in this project's documentation; see
+  `docs/OPEN_CLIENT_QUESTIONS.md` §27-28.

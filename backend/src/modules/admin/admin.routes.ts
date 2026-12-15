@@ -4,9 +4,13 @@ import { asyncHandler, HttpError } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { createBrandInvitationSchema } from "./invitations.schemas.js";
-import { createBrandInvitation, listBrandInvitations } from "./invitations.service.js";
+import { createBrandInvitation, listBrandInvitations, revokeBrandInvitation } from "./invitations.service.js";
 import { listCreatorsQuerySchema } from "./creators-directory.schemas.js";
 import { getCreatorDetailForAdmin, listCreatorsForAdmin } from "./creators-directory.service.js";
+import { setActiveStatusSchema } from "./account-status.schemas.js";
+import { setBrandActiveStatus, setCreatorActiveStatus } from "./account-status.service.js";
+import { listAuditLogQuerySchema } from "./audit-log.schemas.js";
+import { listAuditLogForAdmin } from "./audit-log.service.js";
 
 export const adminRouter = Router();
 
@@ -56,6 +60,15 @@ adminRouter.get(
   }),
 );
 
+adminRouter.post(
+  "/creators/:id/status",
+  asyncHandler(async (req, res) => {
+    const input = setActiveStatusSchema.parse(req.body);
+    const user = await setCreatorActiveStatus(req.params.id, input.isActive, req.user!.id);
+    res.json({ user });
+  }),
+);
+
 adminRouter.get(
   "/brands",
   asyncHandler(async (_req, res) => {
@@ -86,6 +99,15 @@ adminRouter.get(
 );
 
 adminRouter.post(
+  "/brands/:id/status",
+  asyncHandler(async (req, res) => {
+    const input = setActiveStatusSchema.parse(req.body);
+    const user = await setBrandActiveStatus(req.params.id, input.isActive, req.user!.id);
+    res.json({ user });
+  }),
+);
+
+adminRouter.post(
   "/brand-invitations",
   asyncHandler(async (req, res) => {
     const input = createBrandInvitationSchema.parse(req.body);
@@ -107,9 +129,26 @@ adminRouter.post(
 );
 
 adminRouter.get(
+  "/audit-log",
+  asyncHandler(async (req, res) => {
+    const query = listAuditLogQuerySchema.parse(req.query);
+    const result = await listAuditLogForAdmin(query);
+    res.json(result);
+  }),
+);
+
+adminRouter.get(
   "/brand-invitations",
   asyncHandler(async (_req, res) => {
     const invitations = await listBrandInvitations();
     res.json({ invitations });
+  }),
+);
+
+adminRouter.post(
+  "/brand-invitations/:id/revoke",
+  asyncHandler(async (req, res) => {
+    const invitation = await revokeBrandInvitation(req.params.id, req.user!.id);
+    res.json({ invitation });
   }),
 );

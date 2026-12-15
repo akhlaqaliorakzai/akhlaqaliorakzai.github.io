@@ -321,3 +321,53 @@ offers a legitimate, scrapable-free path to real statistics.
 **Why it matters:** Confirms the existing manual-submission workflow is the only honest option for
 these two platforms for the foreseeable future, not just "for now."
 **Can we proceed without it?** Yes — no action needed; this isn't blocking anything.
+
+## Phase 6 — Admin Account & Access Management
+
+### 27. Self-serve password reset ("forgot password")
+
+**What needs deciding:** There is no password-reset path of any kind today — not self-serve, not
+admin-assisted. A locked-out creator or brand has no recovery option besides contacting whoever
+runs the platform out-of-band. A genuine self-serve "forgot password" flow needs an email-delivery
+channel to send the reset link to, and this project has no paid email service in scope (the same
+constraint that already makes brand invitation delivery a manual admin task — see
+`docs/INTEGRATION_FEASIBILITY.md`). An **admin-initiated** reset (the admin generates a one-time
+reset link and delivers it manually, mirroring the existing brand-invitation pattern exactly) would
+not require any new paid infrastructure, but it is a different user experience than self-serve and
+hasn't been requested anywhere in the existing project documentation.
+**Why it matters:** This is a real account-recovery gap, not a cosmetic one — but building either
+version without a steer would mean guessing at a product decision (self-serve vs. admin-assisted)
+rather than following a recorded requirement.
+**Can we proceed without it?** Yes — no code was written for this in Phase 6. Flagging it here
+rather than guessing at which version to build.
+
+### 28. In-app/email notifications
+
+**What needs deciding:** There is no notification system anywhere in the app — no email, no
+in-app alert, no webhook — for any event (a submission being reviewed, a payment status changing,
+a referral being redeemed, an account being deactivated, etc.). Every one of those events is
+already recorded in the `AuditLog` (admin can now see it via the Phase 6 audit log viewer), but the
+affected creator/brand is never proactively told.
+**Why it matters:** This is new infrastructure — a data model for notification state (read/unread,
+delivery channel) plus hooks into every existing event-writing service function plus a UI
+surface — roughly comparable in size to the rest of this phase combined, and it depends on the same
+no-paid-email-service constraint as question #27 above if any channel beyond in-app is wanted.
+**Can we proceed without it?** Yes — no code was written for this in Phase 6. This is flagged as a
+candidate for its own future phase, not attempted as a partial/half-built feature here.
+
+### 29. Does deactivating a creator or brand account need to affect their in-flight campaigns, submissions, or payments?
+
+**What was built:** `POST /api/admin/creators/:id/status` and `POST /api/admin/brands/:id/status`
+only ever toggle `User.isActive`, which blocks login/API access immediately (enforced in
+`require-auth.ts`, which already re-checked this on every request since Phase 1 — Phase 6 only
+added the trigger). Deactivation deliberately does **not** cascade into anything else: an active
+campaign participant stays `ACTIVE`, a pending payment stays `PENDING`, existing submissions are
+untouched. An admin who wants to also remove a deactivated creator from an active campaign uses the
+existing "remove participant" action separately.
+**Why it matters:** Auto-cascading (e.g. "deactivating a creator also removes them from every
+active campaign") is a plausible alternative design, but it's a business-rule decision about what
+"deactivated" is supposed to mean operationally — not an engineering default that was obviously
+implied by existing docs.
+**Can we proceed without it?** Yes — the current behavior (login block only, nothing else touched)
+is the safer default and was implemented. Flagging the alternative here in case it's not what's
+wanted.

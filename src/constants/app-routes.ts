@@ -42,5 +42,6 @@ export const APP_ROUTES = {
     payouts: "/app/admin/payouts",
     successStories: "/app/admin/success-stories",
     support: "/app/admin/support",
+    auditLog: "/app/admin/audit-log",
   },
 } as const;

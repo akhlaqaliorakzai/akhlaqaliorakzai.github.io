@@ -25,7 +25,7 @@ describe("PORTAL_NAV_ITEMS", () => {
     ]);
   });
 
-  it("gives the admin role exactly the 10 documented routes", () => {
+  it("gives the admin role exactly the 11 documented routes", () => {
     expect(PORTAL_NAV_ITEMS.admin.map((item) => item.path)).toEqual([
       APP_ROUTES.admin.root,
       APP_ROUTES.admin.creators,
@@ -37,6 +37,7 @@ describe("PORTAL_NAV_ITEMS", () => {
       APP_ROUTES.admin.payouts,
       APP_ROUTES.admin.successStories,
       APP_ROUTES.admin.support,
+      APP_ROUTES.admin.auditLog,
     ]);
   });
 

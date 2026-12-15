@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Briefcase, ExternalLink, Share2, Users2 } from "lucide-react";
+import { toast } from "sonner";
 import { PageLoader } from "@/components/shared/page-loader";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/shared/empty-state";
+import { AccountStatusToggle } from "@/components/shared/account-status-toggle";
 import { SocialAccountStatusBadge } from "@/features/social/components/social-account-status-badge";
 import { MetricReviewStatusBadge } from "@/features/social/components/metric-review-status-badge";
 import { ReferralStatusBadge } from "@/features/finance/components/referral-status-badge";
@@ -13,6 +15,7 @@ import { CampaignStatusBadge } from "@/features/campaign-management/components/c
 import { PARTICIPANT_STATUS_META } from "@/constants/campaign-lifecycle-status";
 import { CAMPAIGN_PLATFORM_META } from "@/constants/campaign-platforms";
 import { APP_ROUTES } from "@/constants/app-routes";
+import { ApiError } from "@/services/api-client";
 import { adminDirectoryService } from "@/services/admin-directory.service";
 import type { AdminCreatorDetail } from "@/types/admin-creator";
 import { formatDate } from "@/utils/format";
@@ -44,6 +47,18 @@ export default function AdminCreatorDetailPage() {
 
   const { creator, referralInfo, participations } = detail;
 
+  async function handleToggleStatus(isActive: boolean) {
+    if (!id) return;
+    try {
+      await adminDirectoryService.setCreatorActiveStatus(id, isActive);
+      toast.success(isActive ? "Creator reactivated" : "Creator deactivated");
+      setDetail((prev) => (prev ? { ...prev, creator: { ...prev.creator, user: { ...prev.creator.user, isActive } } } : prev));
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Couldn't update this creator's status.";
+      toast.error("Couldn't update status", { description: message });
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <Link
@@ -54,9 +69,18 @@ export default function AdminCreatorDetailPage() {
         Back to creators
       </Link>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{creator.displayName}</h1>
-        {!creator.user.isActive && <Badge variant="destructive">Deactivated</Badge>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{creator.displayName}</h1>
+          <Badge variant={creator.user.isActive ? "success" : "destructive"}>
+            {creator.user.isActive ? "Active" : "Deactivated"}
+          </Badge>
+        </div>
+        <AccountStatusToggle
+          isActive={creator.user.isActive}
+          entityLabel={creator.displayName}
+          onConfirm={() => handleToggleStatus(!creator.user.isActive)}
+        />
       </div>
       <p className="-mt-4 text-sm text-muted-foreground">
         {creator.user.email} · Joined {formatDate(creator.createdAt)}
