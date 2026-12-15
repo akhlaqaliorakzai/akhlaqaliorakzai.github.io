@@ -72,7 +72,18 @@ brandCampaignsRouter.get(
     const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
     await assertOwnCampaign(req.params.id, brandId);
     const participants = await listParticipantsForCampaign(req.params.id);
-    res.json({ participants });
+    // `listParticipantsForCampaign` is shared with the admin router, whose
+    // response is allowed to include `countryRegion` — a creator's
+    // country/region is creator-private + admin-only by default (see
+    // docs/SECURITY_AND_PRIVACY.md §4), so it must be stripped here before
+    // this brand-facing response goes out.
+    const brandSafeParticipants = participants.map((p) => ({
+      ...p,
+      creatorProfile: p.creatorProfile
+        ? { id: p.creatorProfile.id, displayName: p.creatorProfile.displayName }
+        : p.creatorProfile,
+    }));
+    res.json({ participants: brandSafeParticipants });
   }),
 );
 

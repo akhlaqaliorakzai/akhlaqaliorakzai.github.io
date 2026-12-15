@@ -30,7 +30,6 @@ export function BrandParticipantsPanel({ campaignId }: { campaignId: string }) {
             <EntityAvatar name={p.creatorProfile?.displayName ?? "Creator"} size="sm" />
             <div className="min-w-0">
               <p className="truncate font-medium">{p.creatorProfile?.displayName}</p>
-              <p className="truncate text-xs text-muted-foreground">{p.creatorProfile?.countryRegion}</p>
             </div>
           </div>
           <Badge variant={PARTICIPANT_STATUS_META[p.status].variant}>{PARTICIPANT_STATUS_META[p.status].label}</Badge>

@@ -183,3 +183,55 @@ describe("brand cannot touch admin-only campaign settings", () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe("brand participants response never exposes creator-private fields", () => {
+  /**
+   * Regression test for a real privacy defect found during Phase 5 manual
+   * QA: GET /api/brands/campaigns/:id/participants shared its Prisma query
+   * with the admin-only participants endpoint and returned the creator's
+   * countryRegion to the brand — directly contradicting
+   * docs/SECURITY_AND_PRIVACY.md §4 ("a creator's countryRegion... is
+   * creator-private + admin-only"). Fixed in brand-campaigns.routes.ts by
+   * stripping creatorProfile down to an explicit allowlist before
+   * responding. This test asserts the exact field allowlist (not just the
+   * absence of countryRegion) so it fails if ANY other private field —
+   * bio, referralCode, email, wallet info, etc. — is ever added back in,
+   * not only the one field that regressed before.
+   */
+  it("only returns { id, displayName } for each participant's creatorProfile — never countryRegion or any other private field", async () => {
+    const brand = await createBrandDirectly();
+    const admin = await createAdminDirectly();
+    const campaign = await createActiveCampaignDirectly(brand.brandProfileId, admin.userId);
+
+    const { agent: creatorAgent, csrfToken: creatorCsrf } = await registerCreatorViaHttp({
+      countryRegion: "Kenya",
+    });
+    const applied = await creatorAgent
+      .post(`/api/creators/campaigns/${campaign.id}/apply`)
+      .set("X-CSRF-Token", creatorCsrf)
+      .send({});
+
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    await adminAgent
+      .post(`/api/admin/campaigns/applications/${applied.body.application.id}/decision`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ decision: "ACCEPTED" });
+
+    const { agent: brandAgent } = await loginViaHttp(brand.email, brand.password);
+    const res = await brandAgent.get(`/api/brands/campaigns/${campaign.id}/participants`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.participants).toHaveLength(1);
+
+    const creatorProfile = res.body.participants[0].creatorProfile;
+    // Exact allowlist, not just a negative check — catches any future field
+    // added to the shared query, not only countryRegion specifically.
+    expect(Object.keys(creatorProfile).sort()).toEqual(["displayName", "id"]);
+    expect(creatorProfile).not.toHaveProperty("countryRegion");
+
+    // Confirms this is a brand-response-only fix: the admin-facing endpoint
+    // must still see countryRegion unchanged, since admin is allowed to.
+    const adminRes = await adminAgent.get(`/api/admin/campaigns/${campaign.id}/participants`);
+    expect(adminRes.body.participants[0].creatorProfile.countryRegion).toBe("Kenya");
+  });
+});
