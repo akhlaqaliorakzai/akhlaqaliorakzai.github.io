@@ -10,7 +10,9 @@ export interface AdminBrandListItem {
 export interface AdminCreatorListItem {
   id: string;
   displayName: string;
-  countryRegion: string;
+  // Nullable since Phase 3: a Creator who registered via Google may not
+  // have filled this in yet — see docs/SOCIAL_AUTH_AND_ANALYTICS.md.
+  countryRegion: string | null;
   user: { email: string; isActive: boolean; createdAt: string };
 }
 

@@ -81,7 +81,10 @@ export interface CampaignApplication {
   createdAt: string;
   updatedAt: string;
   campaign?: { id: string; title: string; slug: string; status?: CampaignStatus };
-  creatorProfile?: { id: string; displayName: string; countryRegion: string };
+  // Nullable since Phase 3: a Creator who registered via Google may not
+  // have filled this in yet — see types/social.ts and
+  // docs/SOCIAL_AUTH_AND_ANALYTICS.md.
+  creatorProfile?: { id: string; displayName: string; countryRegion: string | null };
 }
 
 export interface CampaignParticipant {
@@ -96,7 +99,10 @@ export interface CampaignParticipant {
   createdAt: string;
   updatedAt: string;
   campaign?: { id: string; title: string; slug: string; status: CampaignStatus; requiresBrandApproval: boolean };
-  creatorProfile?: { id: string; displayName: string; countryRegion: string };
+  // Nullable since Phase 3: a Creator who registered via Google may not
+  // have filled this in yet — see types/social.ts and
+  // docs/SOCIAL_AUTH_AND_ANALYTICS.md.
+  creatorProfile?: { id: string; displayName: string; countryRegion: string | null };
 }
 
 export interface SubmissionVersion {

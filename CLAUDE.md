@@ -295,7 +295,7 @@ Components in `components/ui/` follow shadcn/ui conventions (Radix primitives + 
   nav-item-count assertions were updated for Phase 3's two new real nav items, but no new RTL
   tests were added for the Phase 2/3 screens themselves; see `docs/CAMPAIGN_SYSTEM.md` §10 and
   `docs/SOCIAL_AUTH_AND_ANALYTICS.md` §10), backend auth + authorization + brand-invitation + full
-  campaign management + Google sign-in/account-linking + social-metrics submission/review (115
+  campaign management + Google sign-in/account-linking + social-metrics submission/review (126
   tests, via Supertest, against a real Postgres test database — see `backend/tests/`;
   `google-auth-library` is mocked, so no test ever makes a real network call to Google, and none
   calls X at all since no X code exists). Does not yet cover the original public-site features

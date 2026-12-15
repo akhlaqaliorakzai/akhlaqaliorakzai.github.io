@@ -79,6 +79,96 @@ describe("creator social accounts: ownership & validation", () => {
   });
 });
 
+describe("GET/PATCH /api/creators/me: statistics history regression", () => {
+  // Confirmed audit finding: GET/PATCH /api/creators/me used a shallow
+  // `socialAccounts: true` include, so a returning creator's previously
+  // submitted (pending/rejected/approved) statistics never appeared on
+  // their Profile page — only whatever they submitted in the *current*
+  // browser session did. Fixed by nesting metricSubmissions via the same
+  // SOCIAL_ACCOUNT_METRICS_INCLUDE already used by /me/social-accounts.
+
+  it("includes a previously submitted (pending) metric submission when fetching the profile", async () => {
+    const { agent, csrfToken } = await registerCreatorViaHttp();
+    await agent
+      .post("/api/creators/me/social-accounts/X/metrics")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ followerCount: 777 });
+
+    const me = await agent.get("/api/creators/me");
+    expect(me.status).toBe(200);
+    const x = me.body.profile.socialAccounts.find((a: { platform: string }) => a.platform === "X");
+    expect(x.metricSubmissions).toHaveLength(1);
+    expect(x.metricSubmissions[0].status).toBe("PENDING");
+    expect(x.metricSubmissions[0].followerCount).toBe(777);
+  });
+
+  it("includes a rejected submission in the profile's history, not just pending/approved ones", async () => {
+    const { agent, csrfToken } = await registerCreatorViaHttp();
+    const submit = await agent
+      .post("/api/creators/me/social-accounts/X/metrics")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ followerCount: 1000 });
+
+    const admin = await createAdminDirectly();
+    const adminLogin = await loginViaHttp(admin.email, admin.password);
+    await adminLogin.agent
+      .post(`/api/admin/social-metrics/${submit.body.submission.id}/review`)
+      .set("X-CSRF-Token", adminLogin.csrfToken)
+      .send({ decision: "REJECTED", reviewNote: "Doesn't match" });
+
+    const me = await agent.get("/api/creators/me");
+    const x = me.body.profile.socialAccounts.find((a: { platform: string }) => a.platform === "X");
+    expect(x.metricSubmissions).toHaveLength(1);
+    expect(x.metricSubmissions[0].status).toBe("REJECTED");
+    expect(x.metricSubmissions[0].reviewNote).toBe("Doesn't match");
+  });
+
+  it("includes an approved submission too, and still reflects it after an unrelated profile edit (PATCH /me)", async () => {
+    const { agent, csrfToken } = await registerCreatorViaHttp();
+    const submit = await agent
+      .post("/api/creators/me/social-accounts/X/metrics")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ followerCount: 2000 });
+
+    const admin = await createAdminDirectly();
+    const adminLogin = await loginViaHttp(admin.email, admin.password);
+    await adminLogin.agent
+      .post(`/api/admin/social-metrics/${submit.body.submission.id}/review`)
+      .set("X-CSRF-Token", adminLogin.csrfToken)
+      .send({ decision: "APPROVED" });
+
+    const patched = await agent
+      .patch("/api/creators/me")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ bio: "Updated bio" });
+    expect(patched.status).toBe(200);
+    const xFromPatch = patched.body.profile.socialAccounts.find((a: { platform: string }) => a.platform === "X");
+    expect(xFromPatch.metricSubmissions).toHaveLength(1);
+    expect(xFromPatch.metricSubmissions[0].status).toBe("APPROVED");
+  });
+
+  it("never includes another creator's submission history on /me", async () => {
+    const creatorA = await registerCreatorViaHttp();
+    await creatorA.agent
+      .post("/api/creators/me/social-accounts/X/metrics")
+      .set("X-CSRF-Token", creatorA.csrfToken)
+      .send({ followerCount: 42 });
+
+    const creatorB = await registerCreatorViaHttp();
+    const meB = await creatorB.agent.get("/api/creators/me");
+    const xB = meB.body.profile.socialAccounts.find((a: { platform: string }) => a.platform === "X");
+    expect(xB.metricSubmissions).toHaveLength(0);
+  });
+
+  it("returns a correct empty array (not null/undefined) for an account with no submissions", async () => {
+    const { agent } = await registerCreatorViaHttp();
+    const me = await agent.get("/api/creators/me");
+    const x = me.body.profile.socialAccounts.find((a: { platform: string }) => a.platform === "X");
+    expect(Array.isArray(x.metricSubmissions)).toBe(true);
+    expect(x.metricSubmissions).toHaveLength(0);
+  });
+});
+
 describe("creator manual statistics submission", () => {
   it("requires a social account to exist for the platform before submitting statistics", async () => {
     const { agent, csrfToken } = await registerCreatorViaHttp();

@@ -5,6 +5,21 @@ import { writeAuditLog } from "../../utils/audit.js";
 import type { ListSocialMetricsQuery, SubmitSocialMetricsInput } from "./social.schemas.js";
 
 /**
+ * Single source of truth for "how a social account's submission history
+ * nests under it" — shared by `listOwnSocialAccounts` below and by
+ * `GET/PATCH /api/creators/me` (creators.routes.ts), which both need the
+ * exact same shape. Capped at 10 most-recent submissions per account,
+ * same as before; a creator can still see full per-platform history via
+ * `GET /me/social-accounts/:platform/metrics` if they ever have more.
+ */
+export const SOCIAL_ACCOUNT_METRICS_INCLUDE = {
+  metricSubmissions: {
+    orderBy: { createdAt: "desc" },
+    take: 10,
+  },
+} satisfies Prisma.CreatorSocialAccountInclude;
+
+/**
  * Create or update a creator's own social profile link for one platform.
  * `isRequired` is derived (true only for X, matching registration's rule
  * — see auth.service.ts#registerCreator) rather than accepted from the
@@ -22,12 +37,7 @@ export async function upsertSocialAccount(creatorProfileId: string, platform: So
 export async function listOwnSocialAccounts(creatorProfileId: string) {
   return prisma.creatorSocialAccount.findMany({
     where: { creatorProfileId },
-    include: {
-      metricSubmissions: {
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      },
-    },
+    include: SOCIAL_ACCOUNT_METRICS_INCLUDE,
     orderBy: { createdAt: "asc" },
   });
 }

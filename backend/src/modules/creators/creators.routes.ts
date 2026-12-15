@@ -10,6 +10,7 @@ import {
   upsertSocialAccountSchema,
 } from "../social/social.schemas.js";
 import {
+  SOCIAL_ACCOUNT_METRICS_INCLUDE,
   getLatestApprovedMetricsForCreator,
   listOwnMetricSubmissions,
   listOwnSocialAccounts,
@@ -43,12 +44,27 @@ function computeOnboardingComplete(profile: { countryRegion: string | null }, so
   return Boolean(profile.countryRegion) && socialAccounts.some((a) => a.platform === "X");
 }
 
+// Nests each social account's recent submission history (pending, rejected,
+// and approved alike) — not just `true` — so the Creator Profile page can
+// show a returning creator their real history on first load, without a
+// second request. See docs/SOCIAL_AUTH_AND_ANALYTICS.md §10 (this was a
+// confirmed gap: the route previously used a shallow `socialAccounts: true`,
+// so only submissions added during the current browser session ever showed
+// up). `SOCIAL_ACCOUNT_METRICS_INCLUDE` is the same shape `/me/social-accounts`
+// already used, kept in one place in social.service.ts.
+const PROFILE_INCLUDE = {
+  socialAccounts: {
+    include: SOCIAL_ACCOUNT_METRICS_INCLUDE,
+    orderBy: { createdAt: "asc" as const },
+  },
+};
+
 creatorsRouter.get(
   "/me",
   asyncHandler(async (req, res) => {
     const profile = await prisma.creatorProfile.findUnique({
       where: { userId: req.user!.id },
-      include: { socialAccounts: true },
+      include: PROFILE_INCLUDE,
     });
 
     if (!profile) throw new HttpError(404, "Creator profile not found.");
@@ -65,7 +81,7 @@ creatorsRouter.patch(
     const profile = await prisma.creatorProfile.update({
       where: { userId: req.user!.id },
       data: input,
-      include: { socialAccounts: true },
+      include: PROFILE_INCLUDE,
     });
 
     res.json({ profile, onboardingComplete: computeOnboardingComplete(profile, profile.socialAccounts) });

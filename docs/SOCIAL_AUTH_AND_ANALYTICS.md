@@ -231,7 +231,7 @@ See `docs/LOCAL_SETUP.md` for how to obtain a real value (free, no billing accou
 
 ## 9. Testing
 
-`backend/tests/auth-google.test.ts` (12 tests) and `backend/tests/social-accounts.test.ts` (18
+`backend/tests/auth-google.test.ts` (18 tests) and `backend/tests/social-accounts.test.ts` (23
 tests) — all against the real test Postgres database, `google-auth-library`'s `OAuth2Client`
 mocked via `vi.mock` so **no test ever makes a real network call to Google, and none makes any
 call to X at all** (there's no X code to call). Covers: first-time registration, returning login
@@ -239,9 +239,12 @@ call to X at all** (there's no X code to call). Covers: first-time registration,
 secure linking to an existing Creator, hard rejection of linking to an existing Admin/Brand,
 deactivated-account rejection, existing password auth continuing to work, a Google-only account
 correctly failing a password-login attempt, social-account ownership isolation between creators,
-URL/platform validation, manual metric submission/history/admin-review/approval-rejection, and
-role-gating (`403` for Creator/Brand attempting admin review, `401` unauthenticated). Full backend
-suite: **115 passed** (85 Phase 1/2 + 30 new). Frontend: **17 passed** (two pre-existing nav-count
+URL/platform validation, manual metric submission/history/admin-review/approval-rejection,
+role-gating (`403` for Creator/Brand attempting admin review, `401` unauthenticated), a creator's
+own statistics history (pending/rejected/approved) appearing correctly on profile fetch, and
+genuine concurrent-request races for the same Google identity (both new-account creation and
+linking-to-existing-Creator) resolving safely without duplicate records — see §12. Full backend
+suite: **126 passed** (85 Phase 1/2 + 41 new). Frontend: **17 passed** (two pre-existing nav-count
 assertions updated to match the two new real nav items — Creator "Analytics", Admin "Social
 statistics" — everything else unchanged).
 
@@ -278,3 +281,27 @@ statistics" — everything else unchanged).
 - **Is the "evidence = a link to an existing public screenshot" compromise acceptable**, or does
   the client want real file upload support for statistics evidence (which would require choosing
   and standing up a specific free-tier storage option, not something to pick unilaterally)?
+
+## 12. Post-launch audit fixes
+
+An independent code review after the initial Phase 3 checkpoint found two confirmed MEDIUM-severity
+issues and one LOW-severity type-accuracy issue, all fixed in a follow-up commit:
+
+- **Creator statistics history wasn't loading on the Profile page.** `GET`/`PATCH /api/creators/me`
+  used a shallow `socialAccounts: true` include, which doesn't nest `metricSubmissions` — so a
+  returning creator only ever saw submissions they'd made in the *current* browser session. Fixed
+  by nesting the same `metricSubmissions` shape `/me/social-accounts` already used (now a shared
+  `SOCIAL_ACCOUNT_METRICS_INCLUDE` constant in `social.service.ts`), so one request to `/me`
+  correctly returns the real pending/rejected/approved history — no second request added.
+- **A race on concurrent Google sign-ins for the same identity could surface as a raw 500.**
+  Neither `ExternalAuthAccount` create path in `google.service.ts` caught Prisma's `P2002` — a
+  double-click, two open tabs, or two near-simultaneous requests for the same Google subject would
+  have one succeed and the other throw uncaught. The database's unique constraint always prevented
+  an actual duplicate account; this only changed what the *losing* request saw. Fixed by catching
+  `P2002` on both paths and re-resolving to the identity the winning request just committed,
+  verifying it belongs to the expected user before returning it.
+- **Three TypeScript declarations still said `countryRegion: string`** (`CampaignApplication`/
+  `CampaignParticipant.creatorProfile` in `types/campaign-management.ts`, `AdminCreatorListItem` in
+  `admin-directory.service.ts`) after the schema change in §2 made it nullable. No runtime defect
+  existed (the two render sites use direct JSX expressions, which render `null` as nothing, not the
+  text "null") — corrected to `string | null` to match real API responses.

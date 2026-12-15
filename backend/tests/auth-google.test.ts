@@ -8,6 +8,7 @@ import {
   registerCreatorViaHttp,
 } from "./helpers.js";
 import { prisma } from "../src/db/prisma.js";
+import { findOrCreateOrLinkGoogleUser } from "../src/modules/auth/google.service.js";
 
 /**
  * Mocks google-auth-library's OAuth2Client entirely — no test here ever
@@ -215,5 +216,150 @@ describe("Regression: existing password authentication", () => {
 
     const { response } = await loginViaHttp(payload.email, "SomeGuessedPassword1");
     expect(response.status).toBe(401);
+  });
+});
+
+describe("Google-registered creator's null countryRegion in admin-facing responses", () => {
+  // Backing data for the type fix in src/services/admin-directory.service.ts
+  // (AdminCreatorListItem.countryRegion) and src/types/campaign-management.ts
+  // (CampaignApplication/CampaignParticipant.creatorProfile.countryRegion) —
+  // both were typed as `string` even though a Google-registered creator can
+  // genuinely have `null` here. The API itself always returned the real
+  // value correctly; this just confirms that real value is actually `null`
+  // (not omitted, not the literal string "null") so the now-corrected
+  // frontend types describe real API behavior.
+  it("GET /api/admin/creators reports null, not a missing field or the string \"null\"", async () => {
+    const payload = queueGooglePayload();
+    const created = await signInWithGoogle();
+    expect(created.response.status).toBe(201);
+
+    const admin = await createAdminDirectly();
+    const adminLogin = await loginViaHttp(admin.email, admin.password);
+    const list = await adminLogin.agent.get("/api/admin/creators");
+
+    expect(list.status).toBe(200);
+    const entry = list.body.creators.find((c: { user: { email: string } }) => c.user.email === payload.email);
+    expect(entry).toBeDefined();
+    expect("countryRegion" in entry).toBe(true);
+    expect(entry.countryRegion).toBeNull();
+  });
+});
+
+describe("Google sign-in: concurrency / race conditions", () => {
+  // These call `findOrCreateOrLinkGoogleUser` directly rather than over
+  // HTTP, bypassing `verifyGoogleIdToken` (irrelevant to this race — it
+  // operates purely on an already-verified identity) and the mocked
+  // OAuth2Client. Both invocations start executing before either awaits a
+  // DB round trip, so they genuinely race against Postgres's real unique
+  // constraints — not a simulated/fake race.
+
+  it("resolves a concurrent race for a brand-new Google identity without creating a duplicate user", async () => {
+    const identity = {
+      sub: `race-new-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      email: `race-new-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`,
+      name: "Race New",
+    };
+
+    const [resultA, resultB] = await Promise.all([
+      findOrCreateOrLinkGoogleUser(identity),
+      findOrCreateOrLinkGoogleUser(identity),
+    ]);
+
+    expect(resultA.user.id).toBe(resultB.user.id);
+    // Exactly one side of the race actually inserted the row; the other
+    // resolved it gracefully rather than throwing.
+    expect([resultA.created, resultB.created].filter(Boolean)).toHaveLength(1);
+
+    const users = await prisma.user.findMany({ where: { email: identity.email } });
+    expect(users).toHaveLength(1);
+    expect(users[0].role).toBe("CREATOR");
+
+    const links = await prisma.externalAuthAccount.findMany({ where: { providerUserId: identity.sub } });
+    expect(links).toHaveLength(1);
+  });
+
+  it("resolves a concurrent race when linking Google to the same existing Creator account", async () => {
+    const { email } = await registerCreatorViaHttp();
+    const existingUser = await prisma.user.findUniqueOrThrow({ where: { email } });
+    const identity = { sub: `race-link-${Date.now()}-${Math.random().toString(36).slice(2)}`, email, name: "Race Link" };
+
+    const [resultA, resultB] = await Promise.all([
+      findOrCreateOrLinkGoogleUser(identity),
+      findOrCreateOrLinkGoogleUser(identity),
+    ]);
+
+    expect(resultA.user.id).toBe(existingUser.id);
+    expect(resultB.user.id).toBe(existingUser.id);
+    expect(resultA.created).toBe(false);
+    expect(resultB.created).toBe(false);
+
+    const links = await prisma.externalAuthAccount.findMany({ where: { providerUserId: identity.sub } });
+    expect(links).toHaveLength(1);
+
+    // Only the winner of the race actually wrote the audit entry — the
+    // loser's recovery path doesn't re-log a linking event that didn't
+    // happen on its side.
+    const auditEntries = await prisma.auditLog.findMany({
+      where: { action: "EXTERNAL_ACCOUNT_LINKED", targetId: existingUser.id },
+    });
+    expect(auditEntries).toHaveLength(1);
+  });
+
+  it("resolves cleanly when a second request arrives after the first has already fully committed", async () => {
+    const identity = {
+      sub: `sequential-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      email: `sequential-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`,
+      name: "Sequential",
+    };
+
+    const first = await findOrCreateOrLinkGoogleUser(identity);
+    expect(first.created).toBe(true);
+
+    const second = await findOrCreateOrLinkGoogleUser(identity);
+    expect(second.created).toBe(false);
+    expect(second.user.id).toBe(first.user.id);
+
+    const users = await prisma.user.findMany({ where: { email: identity.email } });
+    expect(users).toHaveLength(1);
+  });
+
+  it("does not treat an unrelated database error as a successful authentication", async () => {
+    const identity = {
+      sub: `unrelated-error-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      email: `unrelated-error-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`,
+      name: "Unrelated Error",
+    };
+
+    const spy = vi.spyOn(prisma.user, "create").mockRejectedValueOnce(new Error("connection reset"));
+    try {
+      await expect(findOrCreateOrLinkGoogleUser(identity)).rejects.toThrow("connection reset");
+    } finally {
+      spy.mockRestore();
+    }
+
+    const users = await prisma.user.findMany({ where: { email: identity.email } });
+    expect(users).toHaveLength(0);
+  });
+
+  it("still rejects linking to an existing Admin/Brand account when the race-recovery path is reachable", async () => {
+    // Confirms the P2002-recovery code added for this fix never becomes a
+    // second way to reach an Admin/Brand account: a race can only ever be
+    // "the same Creator-bound identity twice," never a path around the
+    // role check, because the role check runs and throws *before* any
+    // create is attempted.
+    const admin = await createAdminDirectly();
+    const identity = { sub: `race-admin-${Date.now()}`, email: admin.email, name: "Race Admin" };
+
+    const results = await Promise.allSettled([
+      findOrCreateOrLinkGoogleUser(identity),
+      findOrCreateOrLinkGoogleUser(identity),
+    ]);
+
+    for (const result of results) {
+      expect(result.status).toBe("rejected");
+    }
+
+    const link = await prisma.externalAuthAccount.findFirst({ where: { providerUserId: identity.sub } });
+    expect(link).toBeNull();
   });
 });
