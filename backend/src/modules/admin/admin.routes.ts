@@ -7,6 +7,8 @@ import { createBrandInvitationSchema } from "./invitations.schemas.js";
 import { createBrandInvitation, listBrandInvitations, revokeBrandInvitation } from "./invitations.service.js";
 import { listCreatorsQuerySchema } from "./creators-directory.schemas.js";
 import { getCreatorDetailForAdmin, listCreatorsForAdmin } from "./creators-directory.service.js";
+import { listBrandsQuerySchema } from "./brands-directory.schemas.js";
+import { searchBrandsForAdmin } from "./brands-directory.service.js";
 import { setActiveStatusSchema } from "./account-status.schemas.js";
 import { setBrandActiveStatus, setCreatorActiveStatus } from "./account-status.service.js";
 import { listAuditLogQuerySchema } from "./audit-log.schemas.js";
@@ -80,6 +82,20 @@ adminRouter.get(
       orderBy: { createdAt: "desc" },
     });
     res.json({ brands });
+  }),
+);
+
+// Registered before "/brands/:id" for the same reason as "/creators/search"
+// above — otherwise ":id" would try (and fail) to treat "search" as a
+// brand id. Additive: the plain, unpaginated "/brands" route above is
+// kept exactly as-is because the invoice-creation and campaign-creation
+// brand pickers depend on its exact flat shape.
+adminRouter.get(
+  "/brands/search",
+  asyncHandler(async (req, res) => {
+    const query = listBrandsQuerySchema.parse(req.query);
+    const result = await searchBrandsForAdmin(query);
+    res.json(result);
   }),
 );
 

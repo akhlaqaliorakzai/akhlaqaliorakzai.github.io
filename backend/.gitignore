@@ -2,6 +2,17 @@ node_modules
 dist
 .env
 .env.test
+.env.e2e
 .env.*.local
 *.log
 *.tsbuildinfo
+
+# Phase 8 — locally stored payment evidence uploads (see utils/file-storage.ts).
+# Runtime data, never committed — same treatment as .env.
+storage/
+
+# E2E Task 2 — dedicated working directory the E2E backend process is
+# launched from, so the hardcoded `process.cwd()`-relative evidence storage
+# path (utils/file-storage.ts) resolves to its own isolated
+# .e2e-runtime/storage/payment-evidence, never backend/storage/payment-evidence.
+.e2e-runtime/

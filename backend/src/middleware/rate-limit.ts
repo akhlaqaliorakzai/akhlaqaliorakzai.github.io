@@ -17,3 +17,32 @@ export const authRateLimit = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many attempts. Please try again later." },
 });
+
+/**
+ * Factory rather than a bare instance, specifically so a test can build its
+ * own isolated copy at the real production `limit` (5) without being
+ * affected by the `isTest` bump below — see
+ * tests/campaign-inquiries-rate-limit.test.ts, which mounts this on a tiny
+ * standalone Express app (no database, no session) to verify the actual
+ * threshold deterministically, without waiting 15 minutes or risking
+ * cross-test interference with the shared `app` instance every other test
+ * file imports.
+ */
+export function createCampaignInquiryRateLimit(limit: number) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many submissions. Please try again later." },
+  });
+}
+
+/**
+ * Applied to the public campaign-inquiry submission endpoint only.
+ * `isTest` bumps this the same way `authRateLimit` does above, so the main
+ * functional test suite (many distinct submission scenarios in one file)
+ * never trips it — the real 5-per-15-minutes threshold is instead verified
+ * directly via `createCampaignInquiryRateLimit(5)` in its own isolated test.
+ */
+export const campaignInquiryRateLimit = createCampaignInquiryRateLimit(isTest ? 1000 : 5);

@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { AlertCircle, ArrowLeft, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/empty-state";
 import { PageLoader } from "@/components/shared/page-loader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CampaignStatusBadge } from "@/features/campaign-management/components/campaign-status-badge";
+import { CampaignReviewStatusBadge } from "@/features/campaign-management/components/campaign-review-status-badge";
 import { CampaignLifecycleControls } from "@/features/campaign-management/components/admin/campaign-lifecycle-controls";
+import { AdminCampaignReviewPanel } from "@/features/campaign-management/components/admin/admin-campaign-review-panel";
 import { AdminDeliverablesPanel } from "@/features/campaign-management/components/admin/admin-deliverables-panel";
 import { AdminParticipantsPanel } from "@/features/campaign-management/components/admin/admin-participants-panel";
 import { AdminApplicationsPanel } from "@/features/campaign-management/components/admin/admin-applications-panel";
@@ -15,17 +18,82 @@ import { AdminSubmissionsPanel } from "@/features/campaign-management/components
 import { CAMPAIGN_PLATFORM_META } from "@/constants/campaign-platforms";
 import { APP_ROUTES } from "@/constants/app-routes";
 import { adminCampaignsService } from "@/services/admin-campaigns.service";
-import type { Campaign } from "@/types/campaign-management";
+import { ApiError } from "@/services/api-client";
+import type { Campaign, CampaignReview } from "@/types/campaign-management";
 import { formatCurrency, formatDate } from "@/utils/format";
 
 export default function AdminCampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [campaign, setCampaign] = useState<Campaign | undefined>(undefined);
+  const [reviews, setReviews] = useState<CampaignReview[]>([]);
+  const [notFound, setNotFound] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+
+  function load(isRetry = false) {
+    if (!id) return;
+    const requestId = ++requestIdRef.current;
+    if (isRetry) {
+      setIsRetrying(true);
+    } else {
+      // A fresh (non-retry) load only ever happens when `id` itself changed
+      // — clear any error state left over from whatever campaign was
+      // previously loaded, so the loading UI takes over instead of
+      // incorrectly showing the previous id's "not found"/error state.
+      setNotFound(false);
+      setHasError(false);
+    }
+    adminCampaignsService
+      .get(id)
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setCampaign(res.campaign);
+        setReviews(res.reviews);
+        setNotFound(false);
+        setHasError(false);
+      })
+      .catch((err) => {
+        if (requestId !== requestIdRef.current) return;
+        // A genuine 404 (the campaign doesn't exist) is a dead end, never
+        // retry-able. Any other failure (network blip, 500) is.
+        if (err instanceof ApiError && err.status === 404) setNotFound(true);
+        else setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
 
   useEffect(() => {
-    if (!id) return;
-    adminCampaignsService.get(id).then((res) => setCampaign(res.campaign));
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  if (hasError && !campaign) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load this campaign"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center">
+        <h1 className="text-xl font-semibold">Campaign not found</h1>
+        <Link to={APP_ROUTES.admin.campaigns} className="text-sm text-accent-violet hover:underline">
+          Back to campaigns
+        </Link>
+      </div>
+    );
+  }
 
   if (!campaign) return <PageLoader />;
 
@@ -44,6 +112,7 @@ export default function AdminCampaignDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">{campaign.title}</h1>
             <CampaignStatusBadge status={campaign.status} />
+            {campaign.reviewStatus && <CampaignReviewStatusBadge reviewStatus={campaign.reviewStatus} />}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">{campaign.brand?.companyName}</p>
         </div>
@@ -57,6 +126,10 @@ export default function AdminCampaignDetailPage() {
           <CampaignLifecycleControls campaign={campaign} onChanged={setCampaign} />
         </div>
       </div>
+
+      {campaign.reviewStatus && (
+        <AdminCampaignReviewPanel campaign={campaign} reviews={reviews} onChanged={setCampaign} />
+      )}
 
       <Tabs defaultValue="overview">
         <TabsList className="flex-wrap">
@@ -72,11 +145,15 @@ export default function AdminCampaignDetailPage() {
             <div className="flex flex-col gap-5">
               <Card className="p-5">
                 <h2 className="text-lg font-semibold">Description</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{campaign.description}</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  {campaign.description || "Not filled in yet."}
+                </p>
               </Card>
               <Card className="p-5">
                 <h2 className="text-lg font-semibold">Objective</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{campaign.objective}</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  {campaign.objective || "Not filled in yet."}
+                </p>
               </Card>
               {campaign.requirements.length > 0 && (
                 <Card className="p-5">
@@ -124,11 +201,15 @@ export default function AdminCampaignDetailPage() {
                 </span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Budget</span>
+                <span className="text-muted-foreground">Planned budget</span>
                 <span className="font-medium">
                   {campaign.budgetAmount ? `${formatCurrency(campaign.budgetAmount)} ${campaign.currency}` : "—"}
                 </span>
               </div>
+              <p className="-mt-2 text-xs text-muted-foreground">
+                Informational only — not linked to any Payment record. See the Payouts page for actual creator
+                payments.
+              </p>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Participant limit</span>
                 <span className="font-medium">{campaign.participantLimit ?? "Unlimited"}</span>

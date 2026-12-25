@@ -1,8 +1,15 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
+import { useDocumentMeta } from "@/hooks/use-document-meta";
 
 export default function NotFoundPage() {
+  useDocumentMeta({
+    title: "Page not found — Creator League",
+    description: "The page you're looking for doesn't exist or may have moved.",
+    robots: "noindex, nofollow",
+  });
+
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center">
       <span className="text-sm font-medium uppercase tracking-wider text-accent-violet">

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CircleDollarSign, Loader2 } from "lucide-react";
+import { AlertCircle, CircleDollarSign, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,17 +26,56 @@ const NEXT_STATUS: Record<PaymentStatus, PaymentStatus[]> = {
 };
 
 export function AdminPaymentsPanel() {
+  // Deep-linked from the Creator detail page's "View payment history"
+  // action (APP_ROUTES.admin.payoutsForCreator) — read directly from the
+  // URL (not copied into its own useState) so a browser refresh or a
+  // fresh direct navigation always re-applies the same filter, and
+  // clearing it (below) only ever has one source of truth to update.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const creatorProfileId = searchParams.get("creatorProfileId") ?? undefined;
   const [statusFilter, setStatusFilter] = useState<PaymentStatus | "All">("All");
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<Awaited<ReturnType<typeof adminFinanceService.listPayments>> | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
   const [txRefs, setTxRefs] = useState<Record<string, string>>({});
   const [actingId, setActingId] = useState<string | null>(null);
 
-  function refresh() {
-    adminFinanceService.listPayments({ status: statusFilter === "All" ? undefined : statusFilter, page, pageSize: 20 }).then(setResult);
+  function refresh(isRetry = false) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    adminFinanceService
+      .listPayments({ status: statusFilter === "All" ? undefined : statusFilter, creatorProfileId, page, pageSize: 20 })
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setResult(res);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
   }
 
-  useEffect(refresh, [statusFilter, page]);
+  useEffect(() => {
+    refresh(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, creatorProfileId, page]);
+  // Any time the deep-linked creator changes (including arriving from a
+  // different creator's link while this page is already mounted), start
+  // back on page 1 rather than preserving an unrelated page position.
+  useEffect(() => setPage(1), [creatorProfileId]);
+
+  function clearCreatorFilter() {
+    const next = new URLSearchParams(searchParams);
+    next.delete("creatorProfileId");
+    setSearchParams(next, { replace: true });
+  }
 
   async function handleStatusChange(payment: AdminPayment, status: PaymentStatus) {
     setActingId(payment.id);
@@ -53,6 +93,15 @@ export function AdminPaymentsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
+      {creatorProfileId && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-elevated px-3.5 py-2 text-sm">
+          <span className="text-muted-foreground">Showing payment records for one creator.</span>
+          <Button variant="ghost" size="sm" onClick={clearCreatorFilter}>
+            <X className="h-3.5 w-3.5" />
+            Clear filter
+          </Button>
+        </div>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Select
           value={statusFilter}
@@ -72,10 +121,19 @@ export function AdminPaymentsPanel() {
             ))}
           </SelectContent>
         </Select>
-        <CreatePaymentDialog onCreated={refresh} />
+        <CreatePaymentDialog onCreated={() => refresh()} />
       </div>
 
-      {result === null ? (
+      {hasError && !result ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn't load payment records"
+          description="Something went wrong reaching the server. Check your connection and try again."
+          actionLabel="Retry"
+          onAction={() => refresh(true)}
+          isActionLoading={isRetrying}
+        />
+      ) : result === null ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-24 rounded-xl" />
           <Skeleton className="h-24 rounded-xl" />

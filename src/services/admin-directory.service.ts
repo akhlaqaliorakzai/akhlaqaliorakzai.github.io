@@ -31,6 +31,12 @@ export interface SearchCreatorsParams {
   pageSize?: number;
 }
 
+export interface SearchBrandsParams {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
 export interface CreateBrandInvitationParams {
   email: string;
   companyName: string;
@@ -53,6 +59,10 @@ export const adminDirectoryService = {
   /** Phase 5: the searchable/filterable/paginated creator directory — deliberately a separate endpoint from `listCreators` above so existing picker dropdowns never had to change shape. */
   searchCreators: (params: SearchCreatorsParams = {}): Promise<PaginatedResult<AdminCreatorSearchResult>> =>
     apiClient.get(`/api/admin/creators/search${toQueryString(params)}`),
+
+  /** The searchable/paginated brand directory — deliberately a separate endpoint from `listBrands` above (same reasoning as `searchCreators`): the invoice-creation and campaign-creation brand pickers depend on `listBrands`'s exact flat shape and must never see it change. */
+  searchBrands: (params: SearchBrandsParams = {}): Promise<PaginatedResult<AdminBrandListItem>> =>
+    apiClient.get(`/api/admin/brands/search${toQueryString(params)}`),
 
   getCreatorDetail: (id: string): Promise<AdminCreatorDetail> => apiClient.get(`/api/admin/creators/${id}`),
 

@@ -3,6 +3,7 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import {
+  adminReviewCampaignSchema,
   adminReviewSubmissionSchema,
   assignParticipantSchema,
   changeCampaignStatusSchema,
@@ -23,6 +24,8 @@ import {
   listCampaignsForAdmin,
   updateCampaign,
 } from "./campaigns.service.js";
+import { adminReviewCampaign, listCampaignReviewHistory } from "./brand-campaign-review.service.js";
+import { ADMIN_CAMPAIGN_DECISION_ACTIONS } from "./campaign-review-lifecycle.js";
 import { decideApplication, listApplicationsForAdmin } from "./applications.service.js";
 import { assignParticipant, listParticipantsForCampaign, removeParticipant } from "./participants.service.js";
 import { createDeliverable, listDeliverablesForCampaign, updateDeliverable } from "./deliverables.service.js";
@@ -70,7 +73,8 @@ adminCampaignsRouter.get(
   "/:id",
   asyncHandler(async (req, res) => {
     const campaign = await getCampaignDetailOrThrow(req.params.id);
-    res.json({ campaign });
+    const reviews = await listCampaignReviewHistory(campaign.id);
+    res.json({ campaign, reviews });
   }),
 );
 
@@ -88,6 +92,27 @@ adminCampaignsRouter.post(
   asyncHandler(async (req, res) => {
     const input = changeCampaignStatusSchema.parse(req.body);
     const campaign = await changeCampaignStatus(req.params.id, input.status, req.user!.id);
+    res.json({ campaign });
+  }),
+);
+
+/**
+ * Admin's decision on a Brand-submitted campaign (Phase 3). Deliberately a
+ * separate endpoint from `/:id/status` above: approving/rejecting/
+ * requesting-changes on the *review* never touches `CampaignStatus` — Admin
+ * still has to separately call `/:id/status` to actually activate a campaign,
+ * exactly as before. This is what keeps "Admin finalizes and activates" a
+ * real, distinct step instead of something a review decision does for free.
+ */
+adminCampaignsRouter.post(
+  "/:id/review",
+  asyncHandler(async (req, res) => {
+    const input = adminReviewCampaignSchema.parse(req.body);
+    if (!ADMIN_CAMPAIGN_DECISION_ACTIONS.includes(input.action)) {
+      res.status(400).json({ error: "Invalid review action." });
+      return;
+    }
+    const campaign = await adminReviewCampaign(req.params.id, input.action, input.comments, req.user!.id);
     res.json({ campaign });
   }),
 );

@@ -39,8 +39,9 @@ creatorCampaignsRouter.get(
 creatorCampaignsRouter.get(
   "/",
   asyncHandler(async (req, res) => {
+    const creatorProfileId = await getOwnCreatorProfileIdOrThrow(req.user!.id);
     const query = listCampaignsQuerySchema.parse(req.query);
-    const result = await listCampaignsForCreator(query);
+    const result = await listCampaignsForCreator(query, creatorProfileId);
     res.json(result);
   }),
 );

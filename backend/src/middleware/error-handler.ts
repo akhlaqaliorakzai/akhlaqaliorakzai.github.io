@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
+import multer from "multer";
 import { isProduction } from "../config/env.js";
 
 export class HttpError extends Error {
@@ -29,6 +30,14 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
 
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message });
+    return;
+  }
+
+  // Phase 8 — file-upload errors (oversized file, unexpected field name,
+  // etc.) get the same clean 400 treatment as a validation error, instead
+  // of falling through to the generic 500 below.
+  if (err instanceof multer.MulterError) {
+    res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "File is too large." : "Invalid file upload." });
     return;
   }
 

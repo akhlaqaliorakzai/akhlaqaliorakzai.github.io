@@ -2,6 +2,7 @@ import type { Prisma, SubmissionStatus } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { writeAuditLog } from "../../utils/audit.js";
+import { createNotification, notifyAdmins } from "../../utils/notifications.js";
 import { findActiveParticipant } from "./participants.service.js";
 import {
   canResubmit,
@@ -27,6 +28,40 @@ const SUBMISSION_INCLUDE = {
     },
   },
   campaign: { select: { id: true, title: true, slug: true, requiresBrandApproval: true, brandId: true } },
+};
+
+/**
+ * Brand-facing variant of SUBMISSION_INCLUDE. `reviews` is NOT the same
+ * relation as above — it's filtered at the database level to only the
+ * review rows a brand is actually entitled to see.
+ *
+ * Why this matters: a SUBMITTED submission can cycle between Admin and the
+ * Creator multiple times (Admin REQUEST_CHANGES -> creator resubmits ->
+ * SUBMITTED again -> Admin decides again) before Admin ever chooses to
+ * FORWARD_TO_BRAND. Every one of those earlier rounds writes a
+ * `SubmissionReview` row with `reviewerRole: "ADMIN"` — that's a private
+ * Admin<->Creator exchange, never addressed to the brand. Reusing the plain
+ * `SUBMISSION_INCLUDE.reviews` relation here (as this code used to do)
+ * returned the brand the *entire* history, including every one of those
+ * private rounds, the moment Admin finally forwarded it.
+ *
+ * A brand should only ever see:
+ *   - reviews the brand itself wrote (`reviewerRole: "BRAND"`), and
+ *   - the one Admin review that *was* the explicit hand-off to the brand
+ *     (`decision: "FORWARDED_TO_BRAND"`) — its `comments`, if any, is a
+ *     note Admin attached to the act of forwarding, addressed to the brand.
+ * Any other `reviewerRole: "ADMIN"` row (APPROVE/REJECT/REQUEST_CHANGES
+ * made directly against a SUBMITTED submission, without forwarding) is
+ * treated as private by default and never reaches this include.
+ */
+const BRAND_SUBMISSION_INCLUDE = {
+  ...SUBMISSION_INCLUDE,
+  reviews: {
+    where: {
+      OR: [{ reviewerRole: "BRAND" as const }, { decision: "FORWARDED_TO_BRAND" as const }],
+    },
+    orderBy: { createdAt: "desc" as const },
+  },
 };
 
 /**
@@ -110,6 +145,14 @@ export async function submitOrResubmit(
     metadata: { campaignId, deliverableId: input.deliverableId },
   });
 
+  await notifyAdmins({
+    type: "SUBMISSION_CREATED",
+    title: existing ? "Submission resubmitted" : "New submission awaiting review",
+    body: `${result.campaign.title} — ${result.deliverable.title}`,
+    targetType: "Submission",
+    targetId: result.id,
+  });
+
   return result;
 }
 
@@ -121,7 +164,11 @@ export async function adminReviewSubmission(
 ) {
   const submission = await prisma.submission.findUnique({
     where: { id: submissionId },
-    include: { campaign: { select: { requiresBrandApproval: true } } },
+    include: {
+      campaign: { select: { title: true, requiresBrandApproval: true, brand: { select: { userId: true } } } },
+      participant: { select: { creatorProfile: { select: { userId: true } } } },
+      deliverable: { select: { title: true } },
+    },
   });
   if (!submission) throw new HttpError(404, "Submission not found.");
 
@@ -131,11 +178,16 @@ export async function adminReviewSubmission(
   }
 
   const updated = await prisma.$transaction(async (tx) => {
-    const result = await tx.submission.update({
-      where: { id: submissionId },
+    // Conditional on the exact current status we just resolved against —
+    // a second request racing this one on the same submission affects 0
+    // rows here instead of also transitioning it a second time.
+    const { count } = await tx.submission.updateMany({
+      where: { id: submissionId, status: submission.status },
       data: { status: resolution.nextStatus },
-      include: SUBMISSION_INCLUDE,
     });
+    if (count === 0) {
+      throw new HttpError(409, "This action is not valid for the submission's current status.");
+    }
 
     await tx.submissionReview.create({
       data: {
@@ -149,7 +201,7 @@ export async function adminReviewSubmission(
       },
     });
 
-    return result;
+    return tx.submission.findUniqueOrThrow({ where: { id: submissionId }, include: SUBMISSION_INCLUDE });
   });
 
   await writeAuditLog({
@@ -159,6 +211,44 @@ export async function adminReviewSubmission(
     targetId: submissionId,
     metadata: { reviewerRole: "ADMIN", action, from: submission.status, to: resolution.nextStatus },
   });
+
+  if (action === "FORWARD_TO_BRAND") {
+    await createNotification({
+      userId: submission.campaign.brand.userId,
+      type: "SUBMISSION_REVIEWED",
+      title: "A submission is ready for your review",
+      body: `${submission.campaign.title} — ${submission.deliverable.title}`,
+      targetType: "Submission",
+      targetId: submissionId,
+    });
+    // New this phase: the creator is told their submission progressed,
+    // without exposing anything a Brand/Admin reviewer wrote privately.
+    await createNotification({
+      userId: submission.participant.creatorProfile.userId,
+      type: "SUBMISSION_FORWARDED_TO_BRAND",
+      title: "Your submission is now with the brand",
+      body: `${submission.campaign.title} — ${submission.deliverable.title}`,
+      targetType: "Submission",
+      targetId: submissionId,
+    });
+  } else {
+    const ADMIN_DECISION_NOTIFICATION_TITLE: Partial<Record<AdminDecisionAction, string>> = {
+      APPROVE: "Your submission was approved",
+      REJECT: "Your submission was not approved",
+      REQUEST_CHANGES: "Changes were requested on your submission",
+    };
+    const title = ADMIN_DECISION_NOTIFICATION_TITLE[action];
+    if (title) {
+      await createNotification({
+        userId: submission.participant.creatorProfile.userId,
+        type: "SUBMISSION_REVIEWED",
+        title,
+        body: `${submission.campaign.title} — ${submission.deliverable.title}`,
+        targetType: "Submission",
+        targetId: submissionId,
+      });
+    }
+  }
 
   return updated;
 }
@@ -173,7 +263,11 @@ export async function brandReviewSubmission(
 ) {
   const submission = await prisma.submission.findUnique({
     where: { id: submissionId },
-    include: { campaign: { select: { brandId: true } } },
+    include: {
+      campaign: { select: { brandId: true, title: true } },
+      participant: { select: { creatorProfile: { select: { userId: true } } } },
+      deliverable: { select: { title: true } },
+    },
   });
   if (!submission || submission.campaign.brandId !== brandId) {
     throw new HttpError(404, "Submission not found.");
@@ -184,11 +278,10 @@ export async function brandReviewSubmission(
     throw new HttpError(409, "This action is not valid for the submission's current status.");
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
-    const result = await tx.submission.update({
+  await prisma.$transaction(async (tx) => {
+    await tx.submission.update({
       where: { id: submissionId },
       data: { status: resolution.nextStatus },
-      include: SUBMISSION_INCLUDE,
     });
 
     await tx.submissionReview.create({
@@ -202,8 +295,6 @@ export async function brandReviewSubmission(
         newStatus: resolution.nextStatus,
       },
     });
-
-    return result;
   });
 
   await writeAuditLog({
@@ -214,7 +305,25 @@ export async function brandReviewSubmission(
     metadata: { reviewerRole: "BRAND", action, from: submission.status, to: resolution.nextStatus },
   });
 
-  return updated;
+  const BRAND_DECISION_NOTIFICATION_TITLE: Record<BrandDecisionAction, string> = {
+    APPROVE: "Your submission was approved",
+    REJECT: "Your submission was not approved",
+    REQUEST_CHANGES: "Changes were requested on your submission",
+  };
+  await createNotification({
+    userId: submission.participant.creatorProfile.userId,
+    type: "SUBMISSION_REVIEWED",
+    title: BRAND_DECISION_NOTIFICATION_TITLE[action],
+    body: `${submission.campaign.title} — ${submission.deliverable.title}`,
+    targetType: "Submission",
+    targetId: submissionId,
+  });
+
+  // Re-fetched through the brand-safe include rather than returned straight
+  // out of the transaction above — the transaction's own SUBMISSION_INCLUDE
+  // update result would otherwise hand this brand the unfiltered review
+  // history as the direct response to their own review action.
+  return prisma.submission.findUniqueOrThrow({ where: { id: submissionId }, include: BRAND_SUBMISSION_INCLUDE });
 }
 
 export interface ListSubmissionsFilters {
@@ -257,7 +366,7 @@ export async function listSubmissionsForBrand(brandId: string, filters: ListSubm
   const [items, total] = await prisma.$transaction([
     prisma.submission.findMany({
       where,
-      include: SUBMISSION_INCLUDE,
+      include: BRAND_SUBMISSION_INCLUDE,
       orderBy: { updatedAt: "desc" },
       ...paginateArgs(filters.page, filters.pageSize),
     }),

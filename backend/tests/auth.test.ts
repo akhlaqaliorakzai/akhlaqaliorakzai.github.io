@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PASSWORD,
+  createAdminDirectly,
+  createBrandDirectly,
   loginViaHttp,
   makeAgent,
   registerCreatorViaHttp,
@@ -49,6 +51,29 @@ describe("creator registration", () => {
       });
     expect(res.status).toBe(400);
   });
+
+  it("rejects an X profile URL that isn't a valid URL (present but malformed)", async () => {
+    const { agent, csrfToken } = await makeAgent();
+    const res = await agent
+      .post("/api/auth/register")
+      .set("X-CSRF-Token", csrfToken)
+      .send({
+        name: "Test",
+        email: "badxurl@example.com",
+        password: DEFAULT_PASSWORD,
+        countryRegion: "Canada",
+        xProfileUrl: "not-a-url",
+      });
+    expect(res.status).toBe(400);
+
+    const user = await loginViaHttp("badxurl@example.com", DEFAULT_PASSWORD);
+    expect(user.response.status).toBe(401); // never created
+  });
+
+  it("registers successfully with a valid X profile URL", async () => {
+    const { response } = await registerCreatorViaHttp({ xProfileUrl: "https://x.com/avalidhandle" });
+    expect(response.status).toBe(201);
+  });
 });
 
 describe("login / logout / session", () => {
@@ -91,6 +116,31 @@ describe("login / logout / session", () => {
 
     const meAfter = await agent.get("/api/auth/me");
     expect(meAfter.status).toBe(401);
+  });
+});
+
+describe("GET /api/auth/me: onboardingComplete", () => {
+  it("is true for a password-registered creator (already has country + X at creation time)", async () => {
+    const { agent } = await registerCreatorViaHttp();
+    const me = await agent.get("/api/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body.onboardingComplete).toBe(true);
+  });
+
+  it("is null for a brand (the concept doesn't apply)", async () => {
+    const brand = await createBrandDirectly();
+    const { agent } = await loginViaHttp(brand.email, brand.password);
+    const me = await agent.get("/api/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body.onboardingComplete).toBeNull();
+  });
+
+  it("is null for an admin (the concept doesn't apply)", async () => {
+    const admin = await createAdminDirectly();
+    const { agent } = await loginViaHttp(admin.email, admin.password);
+    const me = await agent.get("/api/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body.onboardingComplete).toBeNull();
   });
 });
 

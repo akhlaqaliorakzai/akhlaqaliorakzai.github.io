@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createAdminDirectly,
   createBrandDirectly,
+  getCreatorProfileId,
   loginViaHttp,
   makeAgent,
   registerCreatorViaHttp,
@@ -203,5 +204,46 @@ describe("admin referral management", () => {
       .set("X-CSRF-Token", brandCsrf)
       .send({});
     expect(brandAttempt.status).toBe(403);
+  });
+});
+
+describe("own referral info: brand referral credits (Phase 5)", () => {
+  it("includes a brand that an admin attributed to this creator at invitation time", async () => {
+    const { agent: creatorAgent, email: creatorEmail } = await registerCreatorViaHttp();
+    const referrerCreatorId = await getCreatorProfileId(creatorEmail);
+
+    const admin = await createAdminDirectly();
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    const invite = await adminAgent
+      .post("/api/admin/brand-invitations")
+      .set("X-CSRF-Token", adminCsrf)
+      .send({
+        email: "brand-credit@example.com",
+        companyName: "Credited Brand Co",
+        contactName: "Rep",
+        referredByCreatorId: referrerCreatorId,
+      });
+    expect(invite.status).toBe(201);
+
+    const { agent: brandAgent, csrfToken: brandCsrf } = await makeAgent();
+    const accept = await brandAgent
+      .post(`/api/auth/brand-invitations/${invite.body.rawToken}/accept`)
+      .set("X-CSRF-Token", brandCsrf)
+      .send({ password: "Sup3rSecret!1" });
+    expect(accept.status).toBe(201);
+
+    const info = await creatorAgent.get("/api/creators/me/referrals");
+    expect(info.status).toBe(200);
+    expect(info.body.brandReferrals).toHaveLength(1);
+    expect(info.body.brandReferrals[0].companyName).toBe("Credited Brand Co");
+  });
+
+  it("never includes a brand that wasn't attributed to this creator", async () => {
+    const { agent: creatorAgent } = await registerCreatorViaHttp();
+    await createBrandDirectly(undefined, "Unrelated Brand Co");
+
+    const info = await creatorAgent.get("/api/creators/me/referrals");
+    expect(info.status).toBe(200);
+    expect(info.body.brandReferrals).toEqual([]);
   });
 });

@@ -9,8 +9,9 @@ interface OnboardingBannerProps {
  * Shown only for a Creator who registered via Google (see
  * docs/SOCIAL_AUTH_AND_ANALYTICS.md) and hasn't yet filled in what
  * email/password registration already requires up front: country/region
- * and an X profile link. Purely a prompt — nothing in this phase hard-gates
- * existing campaign features on this being complete.
+ * and an X profile link. Not just a prompt: `RouteGuard` actively redirects
+ * every other `/app/creator/*` page back to this one until it's complete,
+ * so this banner is the only screen an incomplete account can reach.
  */
 export function OnboardingBanner({ profile }: OnboardingBannerProps) {
   const missing: string[] = [];
@@ -25,8 +26,8 @@ export function OnboardingBanner({ profile }: OnboardingBannerProps) {
       <div className="text-sm">
         <p className="font-medium text-foreground">Finish setting up your profile</p>
         <p className="mt-1 text-muted-foreground">
-          Add your {missing.join(" and ")} below to complete the information every Creator account
-          needs.
+          Add your {missing.join(" and ")} below. The rest of your portal unlocks once this
+          required information is on file.
         </p>
       </div>
     </div>

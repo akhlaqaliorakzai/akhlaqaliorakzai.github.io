@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Briefcase, ExternalLink, Share2, Users2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Briefcase, CircleDollarSign, ExternalLink, Share2, Users2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/shared/page-loader";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -22,19 +23,58 @@ import { formatDate } from "@/utils/format";
 
 export default function AdminCreatorDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [detail, setDetail] = useState<AdminCreatorDetail | null | undefined>(undefined);
+  const [detail, setDetail] = useState<AdminCreatorDetail | undefined>(undefined);
+  const [notFound, setNotFound] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
 
-  useEffect(() => {
+  function load(isRetry: boolean) {
     if (!id) return;
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
     adminDirectoryService
       .getCreatorDetail(id)
-      .then(setDetail)
-      .catch(() => setDetail(null));
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setDetail(res);
+        setNotFound(false);
+        setHasError(false);
+      })
+      .catch((err) => {
+        if (requestId !== requestIdRef.current) return;
+        // A genuine 404 ("this creator doesn't exist") is a dead end, never
+        // retry-able. Any other failure (network blip, 500) is — collapsing
+        // both into the same "not found" message would be misleading and
+        // would strand the admin with no way back except full navigation.
+        if (err instanceof ApiError && err.status === 404) setNotFound(true);
+        else setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
+
+  useEffect(() => {
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  if (detail === undefined) return <PageLoader />;
+  if (hasError && !detail) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load this creator"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
-  if (detail === null) {
+  if (notFound) {
     return (
       <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center">
         <h1 className="text-xl font-semibold">Creator not found</h1>
@@ -44,6 +84,8 @@ export default function AdminCreatorDetailPage() {
       </div>
     );
   }
+
+  if (!detail) return <PageLoader />;
 
   const { creator, referralInfo, participations } = detail;
 
@@ -85,6 +127,29 @@ export default function AdminCreatorDetailPage() {
       <p className="-mt-4 text-sm text-muted-foreground">
         {creator.user.email} · Joined {formatDate(creator.createdAt)}
       </p>
+
+      {/*
+        A small, consistent action area rather than a fifth tab — these
+        link out to the existing Payouts page (payment records / creator
+        wallets), pre-filtered to this creator via APP_ROUTES.admin's
+        payoutsForCreator/walletsForCreator builders. No financial data is
+        duplicated here; this page only ever links to the authoritative
+        page for it.
+      */}
+      <div className="-mt-2 flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" asChild>
+          <Link to={APP_ROUTES.admin.payoutsForCreator(creator.id)}>
+            <CircleDollarSign className="h-3.5 w-3.5" />
+            View payment history
+          </Link>
+        </Button>
+        <Button variant="secondary" size="sm" asChild>
+          <Link to={APP_ROUTES.admin.walletsForCreator(creator.id)}>
+            <Wallet className="h-3.5 w-3.5" />
+            View wallets
+          </Link>
+        </Button>
+      </div>
 
       <Tabs defaultValue="profile">
         <TabsList className="flex-wrap">

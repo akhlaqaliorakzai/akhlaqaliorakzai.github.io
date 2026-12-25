@@ -1,4 +1,5 @@
 import { prisma } from "../../db/prisma.js";
+import { isCampaignAppliableByCreator } from "./campaigns.service.js";
 
 /**
  * Every number below is a live `count()` against the real tables — nothing
@@ -44,16 +45,19 @@ export async function getCreatorDashboard(creatorProfileId: string) {
     availableCampaigns,
     pendingApplications,
     acceptedCampaigns,
-    pendingReviews,
+    awaitingAdminReview,
+    withBrandForReview,
     approvedSubmissions,
     changesRequested,
   ] = await Promise.all([
-    prisma.campaign.count({ where: { status: "ACTIVE" } }),
+    // The same shared predicate Discovery uses — "available" means
+    // "this creator could actually apply right now," not merely "exists
+    // and is ACTIVE platform-wide."
+    prisma.campaign.count({ where: isCampaignAppliableByCreator(creatorProfileId) }),
     prisma.campaignApplication.count({ where: { creatorProfileId, status: "PENDING" } }),
     prisma.campaignParticipant.count({ where: { creatorProfileId, status: "ACTIVE" } }),
-    prisma.submission.count({
-      where: { participant: { creatorProfileId }, status: { in: ["SUBMITTED", "BRAND_REVIEW"] } },
-    }),
+    prisma.submission.count({ where: { participant: { creatorProfileId }, status: "SUBMITTED" } }),
+    prisma.submission.count({ where: { participant: { creatorProfileId }, status: "BRAND_REVIEW" } }),
     prisma.submission.count({ where: { participant: { creatorProfileId }, status: "APPROVED" } }),
     prisma.submission.count({ where: { participant: { creatorProfileId }, status: "CHANGES_REQUESTED" } }),
   ]);
@@ -62,7 +66,8 @@ export async function getCreatorDashboard(creatorProfileId: string) {
     availableCampaigns,
     pendingApplications,
     acceptedCampaigns,
-    pendingReviews,
+    awaitingAdminReview,
+    withBrandForReview,
     approvedSubmissions,
     changesRequested,
   };
@@ -78,6 +83,10 @@ export async function getBrandDashboard(brandId: string) {
     approvedSubmissions,
     rejectedSubmissions,
     totalDeliverables,
+    draftCampaigns,
+    changesRequestedCampaigns,
+    pendingReviewCampaigns,
+    recentCampaigns,
   ] = await Promise.all([
     prisma.campaign.count({ where: { brandId } }),
     prisma.campaign.count({ where: { brandId, status: "ACTIVE" } }),
@@ -87,6 +96,18 @@ export async function getBrandDashboard(brandId: string) {
     prisma.submission.count({ where: { campaign: { brandId }, status: "APPROVED" } }),
     prisma.submission.count({ where: { campaign: { brandId }, status: "REJECTED" } }),
     prisma.campaignDeliverable.count({ where: { campaign: { brandId } } }),
+    // Phase 3 review-workflow states this brand can still act on — see
+    // campaign-review-lifecycle.ts. Only ever non-zero for campaigns this
+    // brand created itself (reviewStatus stays NULL on admin-direct ones).
+    prisma.campaign.count({ where: { brandId, reviewStatus: "DRAFT" } }),
+    prisma.campaign.count({ where: { brandId, reviewStatus: "CHANGES_REQUESTED" } }),
+    prisma.campaign.count({ where: { brandId, reviewStatus: "PENDING_REVIEW" } }),
+    prisma.campaign.findMany({
+      where: { brandId },
+      orderBy: { updatedAt: "desc" },
+      take: 5,
+      select: { id: true, title: true, status: true, reviewStatus: true, updatedAt: true },
+    }),
   ]);
 
   return {
@@ -98,5 +119,9 @@ export async function getBrandDashboard(brandId: string) {
     approvedSubmissions,
     rejectedSubmissions,
     totalDeliverables,
+    draftCampaigns,
+    changesRequestedCampaigns,
+    pendingReviewCampaigns,
+    recentCampaigns,
   };
 }

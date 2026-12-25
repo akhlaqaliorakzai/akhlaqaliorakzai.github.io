@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Briefcase, Plus, Search } from "lucide-react";
+import { AlertCircle, Briefcase, Loader2, Plus, Search } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CampaignStatusBadge } from "@/features/campaign-management/components/campaign-status-badge";
+import { CampaignReviewStatusBadge } from "@/features/campaign-management/components/campaign-review-status-badge";
 import { APP_ROUTES } from "@/constants/app-routes";
 import { adminCampaignsService } from "@/services/admin-campaigns.service";
 import type { Campaign, CampaignStatus, PaginatedResult } from "@/types/campaign-management";
@@ -19,25 +20,50 @@ const STATUS_OPTIONS: Array<CampaignStatus | "All"> = ["All", "DRAFT", "ACTIVE",
 export default function AdminCampaignsPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<CampaignStatus | "All">("All");
+  const [pendingReviewOnly, setPendingReviewOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PaginatedResult<Campaign & { brand?: { companyName: string } }> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) {
+      setIsRetrying(true);
+    } else {
+      setLoading(true);
+      setHasError(false);
+    }
+    adminCampaignsService
+      .list({
+        search: search || undefined,
+        status: status === "All" ? undefined : status,
+        reviewStatus: pendingReviewOnly ? "PENDING_REVIEW" : undefined,
+        page,
+        pageSize: 10,
+      })
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setResult(res);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+        else setLoading(false);
+      });
+  }
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    adminCampaignsService
-      .list({ search: search || undefined, status: status === "All" ? undefined : status, page, pageSize: 10 })
-      .then((res) => {
-        if (active) {
-          setResult(res);
-          setLoading(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [search, status, page]);
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, status, pendingReviewOnly, page]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -85,6 +111,18 @@ export default function AdminCampaignsPage() {
             ))}
           </SelectContent>
         </Select>
+        <Button
+          type="button"
+          variant={pendingReviewOnly ? "primary" : "outline"}
+          size="sm"
+          className="sm:shrink-0"
+          onClick={() => {
+            setPendingReviewOnly((v) => !v);
+            setPage(1);
+          }}
+        >
+          Pending brand review
+        </Button>
       </Card>
 
       {loading ? (
@@ -93,18 +131,37 @@ export default function AdminCampaignsPage() {
             <Skeleton key={i} className="h-20 rounded-xl" />
           ))}
         </div>
+      ) : hasError && !result ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn't load campaigns"
+          description="Something went wrong reaching the server. Check your connection and try again."
+          actionLabel="Retry"
+          onAction={() => load(true)}
+          isActionLoading={isRetrying}
+        />
       ) : !result || result.items.length === 0 ? (
         <EmptyState icon={Briefcase} title="No campaigns match those filters" description="Try a different search term or status, or create a new campaign." />
       ) : (
         <>
+          {hasError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
+              <span>Couldn't refresh campaigns. Showing the last loaded results.</span>
+              <Button variant="secondary" size="sm" onClick={() => load(true)} disabled={isRetrying}>
+                {isRetrying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Retry
+              </Button>
+            </div>
+          )}
           <div className="flex flex-col gap-2.5">
             {result.items.map((campaign) => (
               <Link key={campaign.id} to={APP_ROUTES.admin.campaignDetail(campaign.id)}>
                 <Card className="flex flex-col gap-2 p-4 transition-colors hover:border-accent-violet/40 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate font-medium">{campaign.title}</p>
                       <CampaignStatusBadge status={campaign.status} />
+                      {campaign.reviewStatus && <CampaignReviewStatusBadge reviewStatus={campaign.reviewStatus} />}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {campaign.brand?.companyName ?? "—"} · Created {formatDate(campaign.createdAt)}

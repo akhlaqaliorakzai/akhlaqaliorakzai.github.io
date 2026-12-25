@@ -6,17 +6,17 @@ import { Card } from "@/components/ui/card";
 import { HOME_SECTIONS } from "@/constants/sections";
 
 const BRAND_POINTS = [
-  "Skip the follower-count guessing game — every creator is ranked on engagement, reach, and delivery history.",
-  "Set your budget once; rates are published up front so there's no back-and-forth negotiating in DMs.",
+  "Review creators on engagement, reach, and delivery history once they've run real campaigns — not just a follower count.",
+  "Set your budget once; rates are listed up front so there's no back-and-forth negotiating in DMs.",
   "Review and approve every deliverable before it ships, with a full edit history attached to the campaign.",
-  "Release payment the moment work is approved — no manual invoices, no chasing wallet addresses.",
+  "Track every approval and payment status in one place — no spreadsheets, no chasing invoices over email.",
 ];
 
 const CREATOR_POINTS = [
   "Apply to campaigns with transparent requirements and rates, instead of cold-pitching brands blind.",
-  "Get paid onchain as soon as your deliverable is approved — not on a 30-day invoice cycle.",
-  "Build a ranked profile from real campaign performance, not vanity metrics anyone can inflate.",
-  "Track exactly how your posts perform, down to wallet actions attributed to your content.",
+  "See your payment status move through clear stages after a deliverable is approved, recorded by the Creator League team.",
+  "Build a profile backed by real campaign history and officially verified YouTube stats, not just a follower count.",
+  "Submit your own stats for review, and sync real subscriber and video counts directly where YouTube's API supports it.",
 ];
 
 function BenefitCard({ title, subtitle, points }: { title: string; subtitle: string; points: string[] }) {

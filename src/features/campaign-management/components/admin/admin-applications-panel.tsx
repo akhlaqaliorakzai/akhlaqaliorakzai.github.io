@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, FileText, Loader2, X } from "lucide-react";
+import { AlertCircle, Check, FileText, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,11 +15,44 @@ import { formatDate } from "@/utils/format";
 export function AdminApplicationsPanel({ campaignId }: { campaignId: string }) {
   const [applications, setApplications] = useState<CampaignApplication[] | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
 
-  function refresh() {
+  function refresh(isRetry = false) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
     adminCampaignsService
       .listApplications({ campaignId, pageSize: 50 })
-      .then((res) => setApplications(res.items));
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setApplications(res.items);
+        setHasError(false);
+        hasLoadedOnceRef.current = true;
+      })
+      .catch((err) => {
+        if (requestId !== requestIdRef.current) return;
+        // A failed refresh after an already-successful load (e.g. right
+        // after a decision) must not replace the visible list with a
+        // persistent error — the decision itself already succeeded
+        // independently (its own success toast already fired), so this
+        // just means the list may be stale. Keep the original toast-only
+        // behavior for that case, and never clear `applications` —
+        // whatever was already on screen stays in place. Only a failure
+        // before any successful load gets the persistent, retryable error
+        // state.
+        if (hasLoadedOnceRef.current) {
+          const message = err instanceof ApiError ? err.message : "Something went wrong.";
+          toast.error("Couldn't load applications", { description: message });
+        } else {
+          setHasError(true);
+        }
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
   }
 
   useEffect(refresh, [campaignId]);
@@ -36,6 +69,19 @@ export function AdminApplicationsPanel({ campaignId }: { campaignId: string }) {
     } finally {
       setDecidingId(null);
     }
+  }
+
+  if (hasError && applications === null) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load applications"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => refresh(true)}
+        isActionLoading={isRetrying}
+      />
+    );
   }
 
   return (

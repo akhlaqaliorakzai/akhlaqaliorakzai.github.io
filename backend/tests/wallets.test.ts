@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createAdminDirectly, createBrandDirectly, loginViaHttp, registerCreatorViaHttp } from "./helpers.js";
+import {
+  createAdminDirectly,
+  createBrandDirectly,
+  getCreatorProfileId,
+  loginViaHttp,
+  registerCreatorViaHttp,
+} from "./helpers.js";
 
 describe("creator wallets: ownership & validation", () => {
   it("lets a creator add a wallet", async () => {
@@ -158,5 +164,36 @@ describe("admin wallet visibility (read-only)", () => {
       .set("X-CSRF-Token", csrfToken)
       .send({ creatorProfileId: "irrelevant", address: "0x0", network: "BEP20" });
     expect(res.status).toBe(404);
+  });
+
+  it("filters wallets by creatorProfileId, returning only that creator's wallets (regression — Admin Creator Detail financial navigation)", async () => {
+    const creatorA = await registerCreatorViaHttp();
+    await creatorA.agent
+      .post("/api/creators/me/wallets")
+      .set("X-CSRF-Token", creatorA.csrfToken)
+      .send({ address: "0x2222222222222222222222222222222222222a", network: "BEP20" });
+
+    const creatorB = await registerCreatorViaHttp();
+    await creatorB.agent
+      .post("/api/creators/me/wallets")
+      .set("X-CSRF-Token", creatorB.csrfToken)
+      .send({ address: "0x3333333333333333333333333333333333333b", network: "BEP20" });
+
+    const creatorAProfileId = await getCreatorProfileId(creatorA.email);
+
+    const admin = await createAdminDirectly();
+    const { agent: adminAgent } = await loginViaHttp(admin.email, admin.password);
+    const res = await adminAgent.get(`/api/admin/wallets?creatorProfileId=${creatorAProfileId}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.items.length).toBeGreaterThanOrEqual(1);
+    for (const item of res.body.items) {
+      expect(item.creatorProfile.id).toBe(creatorAProfileId);
+    }
+    expect(
+      res.body.items.some(
+        (item: { address: string }) => item.address === "0x3333333333333333333333333333333333333b",
+      ),
+    ).toBe(false);
   });
 });

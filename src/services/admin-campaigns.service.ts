@@ -7,6 +7,8 @@ import type {
   CampaignDeliverable,
   CampaignParticipant,
   CampaignPlatform,
+  CampaignReview,
+  CampaignReviewStatus,
   CampaignStatus,
   PaginatedResult,
   Submission,
@@ -15,6 +17,7 @@ import type {
 export interface ListCampaignsParams {
   search?: string;
   status?: CampaignStatus;
+  reviewStatus?: CampaignReviewStatus;
   brandId?: string;
   platform?: CampaignPlatform;
   page?: number;
@@ -48,7 +51,8 @@ export const adminCampaignsService = {
   list: (params: ListCampaignsParams = {}) =>
     apiClient.get<PaginatedResult<Campaign>>(`/api/admin/campaigns${toQueryString(params)}`),
 
-  get: (id: string) => apiClient.get<{ campaign: Campaign }>(`/api/admin/campaigns/${id}`),
+  get: (id: string) =>
+    apiClient.get<{ campaign: Campaign; reviews: CampaignReview[] }>(`/api/admin/campaigns/${id}`),
 
   create: (payload: CreateCampaignPayload) =>
     apiClient.post<{ campaign: Campaign }>("/api/admin/campaigns", payload),
@@ -58,6 +62,10 @@ export const adminCampaignsService = {
 
   changeStatus: (id: string, status: CampaignStatus) =>
     apiClient.post<{ campaign: Campaign }>(`/api/admin/campaigns/${id}/status`, { status }),
+
+  /** Admin's decision on a Brand-submitted campaign (Phase 3) — distinct from `changeStatus` above, which still has to be called separately to actually activate the campaign once approved. */
+  reviewCampaign: (id: string, action: "APPROVE" | "REJECT" | "REQUEST_CHANGES", comments?: string) =>
+    apiClient.post<{ campaign: Campaign }>(`/api/admin/campaigns/${id}/review`, { action, comments }),
 
   dashboard: () => apiClient.get<{ stats: AdminDashboardStats }>("/api/admin/campaigns/dashboard"),
 

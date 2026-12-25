@@ -168,7 +168,7 @@ describe("payment status lifecycle", () => {
 });
 
 describe("creator earnings & payment history", () => {
-  it("shows a creator their own payment history and a correct earnings summary", async () => {
+  it("shows a creator their own payment history and a correct, single-currency earnings summary", async () => {
     const { email, agent } = await registerCreatorViaHttp();
     const creatorProfileId = await getCreatorProfileId(email);
 
@@ -182,8 +182,43 @@ describe("creator earnings & payment history", () => {
     expect(history.body.payments).toHaveLength(2);
 
     const summary = await agent.get("/api/creators/me/earnings");
-    expect(summary.body.summary.totalPaidCents).toBe(5_000);
-    expect(summary.body.summary.pendingCount).toBe(1);
+    expect(summary.body.summary).toHaveLength(1);
+    const usd = summary.body.summary.find((s: { currency: string }) => s.currency === "USD");
+    expect(usd).toBeDefined();
+    expect(usd.totalPaidCents).toBe(5_000);
+    expect(usd.pendingCount).toBe(1);
+    expect(usd.failedCount).toBe(0);
+  });
+
+  it("never combines different currencies into one total — each currency gets its own entry", async () => {
+    const { email, agent } = await registerCreatorViaHttp();
+    const creatorProfileId = await getCreatorProfileId(email);
+
+    const usdPaid = await createPaymentAsAdmin(creatorProfileId, { amountCents: 10_000, currency: "USD", description: "USD payout" });
+    await usdPaid.agent.post(`/api/admin/payments/${usdPaid.response.body.payment.id}/status`).set("X-CSRF-Token", usdPaid.csrfToken).send({ status: "PROCESSING" });
+    await usdPaid.agent.post(`/api/admin/payments/${usdPaid.response.body.payment.id}/status`).set("X-CSRF-Token", usdPaid.csrfToken).send({ status: "PAID" });
+
+    const eurPaid = await createPaymentAsAdmin(creatorProfileId, { amountCents: 5_000, currency: "EUR", description: "EUR payout" });
+    await eurPaid.agent.post(`/api/admin/payments/${eurPaid.response.body.payment.id}/status`).set("X-CSRF-Token", eurPaid.csrfToken).send({ status: "PROCESSING" });
+    await eurPaid.agent.post(`/api/admin/payments/${eurPaid.response.body.payment.id}/status`).set("X-CSRF-Token", eurPaid.csrfToken).send({ status: "PAID" });
+
+    await createPaymentAsAdmin(creatorProfileId, { amountCents: 1_000, currency: "EUR", description: "EUR, still pending" });
+
+    const summary = await agent.get("/api/creators/me/earnings");
+    expect(summary.body.summary).toHaveLength(2);
+
+    const usd = summary.body.summary.find((s: { currency: string }) => s.currency === "USD");
+    const eur = summary.body.summary.find((s: { currency: string }) => s.currency === "EUR");
+    expect(usd.totalPaidCents).toBe(10_000);
+    expect(usd.pendingCount).toBe(0);
+    expect(eur.totalPaidCents).toBe(5_000);
+    expect(eur.pendingCount).toBe(1);
+
+    // The two currencies' paid totals must never be added together.
+    const combined = summary.body.summary.reduce((sum: number, s: { totalPaidCents: number }) => sum + s.totalPaidCents, 0);
+    expect(combined).toBe(15_000);
+    expect(usd.totalPaidCents).not.toBe(combined);
+    expect(eur.totalPaidCents).not.toBe(combined);
   });
 
   it("never shows a creator another creator's payment history", async () => {
@@ -196,7 +231,7 @@ describe("creator earnings & payment history", () => {
     expect(historyB.body.payments).toHaveLength(0);
 
     const summaryB = await creatorB.agent.get("/api/creators/me/earnings");
-    expect(summaryB.body.summary.totalPaidCents).toBe(0);
+    expect(summaryB.body.summary).toEqual([]);
   });
 
   it("never shows a Brand any creator's payment records", async () => {
@@ -209,6 +244,23 @@ describe("creator earnings & payment history", () => {
     const res = await brandAgent.get("/api/creators/me/payments");
     // A Brand session hitting a CREATOR-only router is rejected outright.
     expect(res.status).toBe(403);
+  });
+});
+
+describe("payment currency validation", () => {
+  it("rejects a non-ISO-4217 currency code on payment creation", async () => {
+    const { email } = await registerCreatorViaHttp();
+    const creatorProfileId = await getCreatorProfileId(email);
+    const { response } = await createPaymentAsAdmin(creatorProfileId, { currency: "XYZ" });
+    expect(response.status).toBe(400);
+  });
+
+  it("accepts a real, non-default ISO currency code and normalizes it to uppercase", async () => {
+    const { email } = await registerCreatorViaHttp();
+    const creatorProfileId = await getCreatorProfileId(email);
+    const { response } = await createPaymentAsAdmin(creatorProfileId, { currency: "eur" });
+    expect(response.status).toBe(201);
+    expect(response.body.payment.currency).toBe("EUR");
   });
 });
 

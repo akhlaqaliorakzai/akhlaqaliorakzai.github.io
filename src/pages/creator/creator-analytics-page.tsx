@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { BarChart3 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, BarChart3 } from "lucide-react";
 import { PageLoader } from "@/components/shared/page-loader";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card } from "@/components/ui/card";
@@ -13,29 +13,62 @@ import type { LatestMetricsEntry, SocialMetricSubmission } from "@/types/social"
 export default function CreatorAnalyticsPage() {
   const [metrics, setMetrics] = useState<LatestMetricsEntry[] | null>(null);
   const [history, setHistory] = useState<Record<string, SocialMetricSubmission[]>>({});
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
 
-  useEffect(() => {
-    let active = true;
-    creatorProfileService.getLatestMetrics().then(async (entries) => {
-      if (!active) return;
-      setMetrics(entries);
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
 
+    async function run() {
+      const entries = await creatorProfileService.getLatestMetrics();
       const withApproved = entries.filter((e) => e.latestApproved);
       const results = await Promise.all(
         withApproved.map((e) => creatorProfileService.listMetricSubmissions(e.platform)),
       );
-      if (!active) return;
-
       const map: Record<string, SocialMetricSubmission[]> = {};
       withApproved.forEach((e, i) => {
         map[e.platform] = results[i].filter((s) => s.status === "APPROVED").reverse();
       });
-      setHistory(map);
-    });
-    return () => {
-      active = false;
-    };
+      return { entries, map };
+    }
+
+    run()
+      .then(({ entries, map }) => {
+        if (requestId !== requestIdRef.current) return;
+        setMetrics(entries);
+        setHistory(map);
+        setHasError(false);
+        hasLoadedOnceRef.current = true;
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
+
+  useEffect(() => {
+    load(false);
   }, []);
+
+  if (hasError && !metrics) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load your analytics"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
   if (!metrics) return <PageLoader />;
 
@@ -47,7 +80,7 @@ export default function CreatorAnalyticsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Only statistics you've submitted and an admin has reviewed appear here — nothing is
-          fetched automatically from any platform (see docs/SOCIAL_AUTH_AND_ANALYTICS.md for why).
+          fetched automatically from any platform.
         </p>
       </div>
 
@@ -103,7 +136,8 @@ export default function CreatorAnalyticsPage() {
                 )}
 
                 <p className="text-xs text-muted-foreground">
-                  Self-reported &middot; last updated {formatDate(latest.reviewedAt ?? latest.createdAt)}
+                  {latest.source === "API_VERIFIED" ? "API-verified" : "Self-reported"} &middot; last updated{" "}
+                  {formatDate(latest.reviewedAt ?? latest.createdAt)}
                 </p>
               </Card>
             );

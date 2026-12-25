@@ -59,6 +59,9 @@ describe("AuthProvider (real backend-backed session)", () => {
       id: "1",
       email: "jordan@example.com",
       role: "creator",
+      name: "Jordan Lee",
+      onboardingComplete: true,
+      hasPassword: true,
     });
 
     render(
@@ -72,12 +75,16 @@ describe("AuthProvider (real backend-backed session)", () => {
     );
   });
 
-  it("login() sets the session from whatever the backend returns", async () => {
+  it("login() only triggers the mutation, then hydrates the session from a follow-up /me call (needed for an authoritative onboardingComplete)", async () => {
     mockedAuthService.me.mockRejectedValueOnce(new ApiError(401, "Not authenticated."));
-    mockedAuthService.login.mockResolvedValueOnce({
+    mockedAuthService.login.mockResolvedValueOnce(undefined);
+    mockedAuthService.me.mockResolvedValueOnce({
       id: "1",
       email: "jordan@example.com",
       role: "creator",
+      name: "Jordan Lee",
+      onboardingComplete: true,
+      hasPassword: true,
     });
 
     const user = userEvent.setup();
@@ -93,7 +100,8 @@ describe("AuthProvider (real backend-backed session)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("session")).toHaveTextContent("creator:jordan@example.com"),
     );
-    expect(mockedAuthService.login).toHaveBeenCalledWith("jordan@example.com", "password123");
+    expect(mockedAuthService.login).toHaveBeenCalledWith("jordan@example.com", "password123", false);
+    expect(mockedAuthService.me).toHaveBeenCalledTimes(2); // once on mount, once after login()
   });
 
   it("logout() clears the session even if already logged in", async () => {
@@ -101,6 +109,9 @@ describe("AuthProvider (real backend-backed session)", () => {
       id: "1",
       email: "jordan@example.com",
       role: "creator",
+      name: "Jordan Lee",
+      onboardingComplete: true,
+      hasPassword: true,
     });
     mockedAuthService.logout.mockResolvedValueOnce(undefined);
 

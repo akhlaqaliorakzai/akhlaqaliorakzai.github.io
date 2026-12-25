@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Briefcase, Search } from "lucide-react";
+import { AlertCircle, Briefcase, Loader2, Plus, Search } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CampaignStatusBadge } from "@/features/campaign-management/components/campaign-status-badge";
+import { CampaignReviewStatusBadge } from "@/features/campaign-management/components/campaign-review-status-badge";
 import { APP_ROUTES } from "@/constants/app-routes";
 import { brandCampaignsService } from "@/services/brand-campaigns.service";
 import type { Campaign, CampaignStatus, PaginatedResult } from "@/types/campaign-management";
@@ -21,30 +23,57 @@ export default function BrandCampaignsPage() {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PaginatedResult<Campaign> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) {
+      setIsRetrying(true);
+    } else {
+      setLoading(true);
+      setHasError(false);
+    }
     brandCampaignsService
       .list({ search: search || undefined, status: status === "All" ? undefined : status, page, pageSize: 10 })
       .then((res) => {
-        if (active) {
-          setResult(res);
-          setLoading(false);
-        }
+        if (requestId !== requestIdRef.current) return;
+        setResult(res);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+        else setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+  }
+
+  useEffect(() => {
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, status, page]);
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Your campaigns</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Monitor progress and review content for campaigns the Creator League team runs on your behalf.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Your campaigns</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Monitor progress and review content for your campaigns, or propose a new one for the Creator League
+            team to review.
+          </p>
+        </div>
+        <Button asChild>
+          <Link to={APP_ROUTES.brand.campaignNew}>
+            <Plus className="h-4 w-4" />
+            Create campaign
+          </Link>
+        </Button>
       </div>
 
       <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
@@ -86,18 +115,41 @@ export default function BrandCampaignsPage() {
             <Skeleton key={i} className="h-20 rounded-xl" />
           ))}
         </div>
+      ) : hasError && !result ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn't load your campaigns"
+          description="Something went wrong reaching the server. Check your connection and try again."
+          actionLabel="Retry"
+          onAction={() => load(true)}
+          isActionLoading={isRetrying}
+        />
       ) : !result || result.items.length === 0 ? (
-        <EmptyState icon={Briefcase} title="No campaigns yet" description="Campaigns the Creator League team sets up for you will appear here." />
+        <EmptyState
+          icon={Briefcase}
+          title="No campaigns yet"
+          description="Create your first campaign, or campaigns the Creator League team sets up for you will appear here."
+        />
       ) : (
         <>
+          {hasError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
+              <span>Couldn't refresh campaigns. Showing the last loaded results.</span>
+              <Button variant="secondary" size="sm" onClick={() => load(true)} disabled={isRetrying}>
+                {isRetrying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Retry
+              </Button>
+            </div>
+          )}
           <div className="flex flex-col gap-2.5">
             {result.items.map((campaign) => (
               <Link key={campaign.id} to={APP_ROUTES.brand.campaignDetail(campaign.id)}>
                 <Card className="flex flex-col gap-2 p-4 transition-colors hover:border-accent-violet/40 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate font-medium">{campaign.title}</p>
                       <CampaignStatusBadge status={campaign.status} />
+                      {campaign.reviewStatus && <CampaignReviewStatusBadge reviewStatus={campaign.reviewStatus} />}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">Created {formatDate(campaign.createdAt)}</p>
                   </div>

@@ -3,6 +3,7 @@ import { Toaster } from "sonner";
 import { Navbar } from "@/components/navigation/navbar";
 import { Footer } from "@/components/shared/footer";
 import { ScrollManager } from "@/app/layouts/scroll-manager";
+import { ErrorBoundary } from "@/components/shared/error-boundary";
 import { useTheme } from "@/app/providers/theme-provider";
 
 export function RootLayout() {
@@ -13,7 +14,9 @@ export function RootLayout() {
       <ScrollManager />
       <Navbar />
       <main className="flex-1">
-        <Outlet />
+        <ErrorBoundary>
+          <Outlet />
+        </ErrorBoundary>
       </main>
       <Footer />
       <Toaster

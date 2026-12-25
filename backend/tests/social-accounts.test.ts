@@ -339,3 +339,89 @@ describe("admin review of social metric submissions", () => {
     expect(pending.body.items[0].socialAccount.creatorProfile.displayName).toBeDefined();
   });
 });
+
+describe("GET /api/admin/social-metrics: platform filter (regression — previously silently dropped by the query schema)", () => {
+  async function submitMetricsForPlatform(platform: "X" | "INSTAGRAM" | "YOUTUBE") {
+    const creator = await registerCreatorViaHttp();
+    // X exists automatically from registration (see registerCreatorViaHttp's
+    // default xProfileUrl); every other platform needs its account created
+    // first, same as "requires a social account to exist... before
+    // submitting statistics" above.
+    if (platform !== "X") {
+      await creator.agent
+        .put(`/api/creators/me/social-accounts/${platform}`)
+        .set("X-CSRF-Token", creator.csrfToken)
+        .send({ profileUrl: `https://example.com/${platform.toLowerCase()}-profile` });
+    }
+    const submit = await creator.agent
+      .post(`/api/creators/me/social-accounts/${platform}/metrics`)
+      .set("X-CSRF-Token", creator.csrfToken)
+      .send({ followerCount: 1000 });
+    return { creator, submissionId: submit.body.submission.id as string };
+  }
+
+  it("returns only submissions belonging to the selected platform", async () => {
+    const instagram = await submitMetricsForPlatform("INSTAGRAM");
+    const youtube = await submitMetricsForPlatform("YOUTUBE");
+    const admin = await createAdminDirectly();
+    const adminLogin = await loginViaHttp(admin.email, admin.password);
+
+    const res = await adminLogin.agent.get("/api/admin/social-metrics?platform=INSTAGRAM&pageSize=50");
+
+    expect(res.status).toBe(200);
+    expect(res.body.items.some((i: { id: string }) => i.id === instagram.submissionId)).toBe(true);
+    expect(res.body.items.some((i: { id: string }) => i.id === youtube.submissionId)).toBe(false);
+    for (const item of res.body.items) {
+      expect(item.socialAccount.platform).toBe("INSTAGRAM");
+    }
+  });
+
+  it("combines the platform filter with the status filter", async () => {
+    const instagram = await submitMetricsForPlatform("INSTAGRAM");
+    const admin = await createAdminDirectly();
+    const adminLogin = await loginViaHttp(admin.email, admin.password);
+
+    // Approve it, so it no longer matches status=PENDING.
+    await adminLogin.agent
+      .post(`/api/admin/social-metrics/${instagram.submissionId}/review`)
+      .set("X-CSRF-Token", adminLogin.csrfToken)
+      .send({ decision: "APPROVED" });
+
+    const stillPending = await adminLogin.agent.get(
+      "/api/admin/social-metrics?platform=INSTAGRAM&status=PENDING&pageSize=50",
+    );
+    expect(stillPending.status).toBe(200);
+    expect(stillPending.body.items.some((i: { id: string }) => i.id === instagram.submissionId)).toBe(false);
+
+    const approved = await adminLogin.agent.get(
+      "/api/admin/social-metrics?platform=INSTAGRAM&status=APPROVED&pageSize=50",
+    );
+    expect(approved.status).toBe(200);
+    expect(approved.body.items.some((i: { id: string }) => i.id === instagram.submissionId)).toBe(true);
+    for (const item of approved.body.items) {
+      expect(item.socialAccount.platform).toBe("INSTAGRAM");
+      expect(item.status).toBe("APPROVED");
+    }
+  });
+
+  it("rejects an invalid platform value with 400 rather than silently ignoring it", async () => {
+    const admin = await createAdminDirectly();
+    const adminLogin = await loginViaHttp(admin.email, admin.password);
+
+    const res = await adminLogin.agent.get("/api/admin/social-metrics?platform=NOT_A_REAL_PLATFORM");
+    expect(res.status).toBe(400);
+  });
+
+  it("omitting the platform parameter retains prior behavior (every platform included)", async () => {
+    const instagram = await submitMetricsForPlatform("INSTAGRAM");
+    const youtube = await submitMetricsForPlatform("YOUTUBE");
+    const admin = await createAdminDirectly();
+    const adminLogin = await loginViaHttp(admin.email, admin.password);
+
+    const res = await adminLogin.agent.get("/api/admin/social-metrics?pageSize=50");
+
+    expect(res.status).toBe(200);
+    expect(res.body.items.some((i: { id: string }) => i.id === instagram.submissionId)).toBe(true);
+    expect(res.body.items.some((i: { id: string }) => i.id === youtube.submissionId)).toBe(true);
+  });
+});

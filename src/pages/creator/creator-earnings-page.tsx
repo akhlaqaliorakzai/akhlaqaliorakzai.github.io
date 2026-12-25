@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { CircleDollarSign } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, CircleDollarSign } from "lucide-react";
 import { PageLoader } from "@/components/shared/page-loader";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Card } from "@/components/ui/card";
@@ -12,11 +12,48 @@ import type { EarningsSummary, Payment } from "@/types/finance";
 export default function CreatorEarningsPage() {
   const [summary, setSummary] = useState<EarningsSummary | null>(null);
   const [payments, setPayments] = useState<Payment[] | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
+
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    Promise.all([creatorFinanceService.getEarningsSummary(), creatorFinanceService.listPayments()])
+      .then(([summaryRes, paymentsRes]) => {
+        if (requestId !== requestIdRef.current) return;
+        setSummary(summaryRes);
+        setPayments(paymentsRes);
+        setHasError(false);
+        hasLoadedOnceRef.current = true;
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
 
   useEffect(() => {
-    creatorFinanceService.getEarningsSummary().then(setSummary);
-    creatorFinanceService.listPayments().then(setPayments);
+    load(false);
   }, []);
+
+  if (hasError && (!summary || !payments)) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load your earnings"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
   if (!summary || !payments) return <PageLoader />;
 
@@ -30,11 +67,25 @@ export default function CreatorEarningsPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatTile icon={CircleDollarSign} label="Total paid" value={formatCents(summary.totalPaidCents)} />
-        <StatTile icon={CircleDollarSign} label="Pending" value={String(summary.pendingCount)} />
-        <StatTile icon={CircleDollarSign} label="Processing" value={String(summary.processingCount)} />
-      </div>
+      {summary.length > 0 && (
+        <div className="flex flex-col gap-4">
+          {summary.map((currencySummary) => (
+            <div key={currencySummary.currency}>
+              <h2 className="mb-2 text-sm font-medium text-muted-foreground">{currencySummary.currency}</h2>
+              <div className="grid gap-4 sm:grid-cols-4">
+                <StatTile
+                  icon={CircleDollarSign}
+                  label="Total paid"
+                  value={formatCents(currencySummary.totalPaidCents, currencySummary.currency)}
+                />
+                <StatTile icon={CircleDollarSign} label="Pending" value={String(currencySummary.pendingCount)} />
+                <StatTile icon={CircleDollarSign} label="Processing" value={String(currencySummary.processingCount)} />
+                <StatTile icon={CircleDollarSign} label="Failed" value={String(currencySummary.failedCount)} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div>
         <h2 className="text-lg font-semibold">Payment history</h2>

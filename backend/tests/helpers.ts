@@ -18,6 +18,22 @@ function readCookie(res: { headers: Record<string, string | string[] | undefined
 }
 
 /**
+ * Returns the *entire* raw Set-Cookie line for `name` (attributes included —
+ * Max-Age, Expires, etc.), not just the value `readCookie()` gives you. Used
+ * to assert on "remember me"'s cookie-persistence behavior, which is exactly
+ * the thing `readCookie()` throws away.
+ */
+export function readRawCookieLine(
+  res: { headers: Record<string, string | string[] | undefined> },
+  name: string,
+): string | undefined {
+  const raw = res.headers["set-cookie"];
+  if (!raw) return undefined;
+  const list = Array.isArray(raw) ? raw : [raw];
+  return list.find((c: string) => c.startsWith(`${name}=`));
+}
+
+/**
  * A supertest agent (persists cookies across calls, like a browser) plus a
  * fetched CSRF token to attach to mutating requests — mirrors exactly what
  * the real frontend does: GET something once, read the csrf_token cookie,
@@ -68,13 +84,16 @@ export async function createAdminDirectly(email?: string) {
   return { email: resolvedEmail, password: DEFAULT_PASSWORD, userId: user.id };
 }
 
-export async function loginViaHttp(email: string, password: string) {
+export async function loginViaHttp(email: string, password: string, rememberMe = false) {
   const { agent, csrfToken } = await makeAgent();
-  const res = await agent.post("/api/auth/login").set("X-CSRF-Token", csrfToken).send({ email, password });
+  const res = await agent
+    .post("/api/auth/login")
+    .set("X-CSRF-Token", csrfToken)
+    .send({ email, password, rememberMe });
   return { agent, csrfToken, response: res };
 }
 
-export async function createBrandDirectly(email?: string, companyName = "Test Co") {
+export async function createBrandDirectly(email?: string, companyName = "Test Co", contactName = "Test Contact") {
   const resolvedEmail =
     email ?? `brand-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   const passwordHash = await hashPassword(DEFAULT_PASSWORD);
@@ -84,7 +103,7 @@ export async function createBrandDirectly(email?: string, companyName = "Test Co
       passwordHash,
       role: "BRAND",
       brandProfile: {
-        create: { companyName, contactName: "Test Contact" },
+        create: { companyName, contactName },
       },
     },
     include: { brandProfile: true },
@@ -109,7 +128,11 @@ export async function getCreatorProfileId(email: string): Promise<string> {
 export async function createActiveCampaignDirectly(
   brandProfileId: string,
   adminUserId: string,
-  overrides: { requiresBrandApproval?: boolean; applicationDeadline?: Date | null } = {},
+  overrides: {
+    requiresBrandApproval?: boolean;
+    applicationDeadline?: Date | null;
+    participantLimit?: number | null;
+  } = {},
 ) {
   return prisma.campaign.create({
     data: {
@@ -122,6 +145,7 @@ export async function createActiveCampaignDirectly(
       status: "ACTIVE",
       requiresBrandApproval: overrides.requiresBrandApproval ?? false,
       applicationDeadline: overrides.applicationDeadline,
+      participantLimit: overrides.participantLimit,
     },
   });
 }

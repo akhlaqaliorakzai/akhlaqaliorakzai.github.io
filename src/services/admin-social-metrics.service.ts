@@ -1,10 +1,13 @@
 import { apiClient } from "./api-client";
 import { toQueryString } from "@/utils/query-string";
-import type { PaginatedResult } from "@/types/campaign-management";
+import type { CampaignPlatform, PaginatedResult } from "@/types/campaign-management";
 import type { AdminSocialMetricSubmission, MetricReviewStatus } from "@/types/social";
 
 export interface ListSocialMetricsParams {
   status?: MetricReviewStatus;
+  // Reuses CampaignPlatform rather than defining a third near-duplicate
+  // platform union — same convention types/social.ts itself documents.
+  platform?: CampaignPlatform;
   page?: number;
   pageSize?: number;
 }

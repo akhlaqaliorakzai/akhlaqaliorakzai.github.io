@@ -184,6 +184,95 @@ describe("brand cannot touch admin-only campaign settings", () => {
   });
 });
 
+describe("submission review history: internal Admin<->Creator rounds stay private from the brand (Phase 0 fix)", () => {
+  it("never includes an Admin REQUEST_CHANGES round that happened before the submission was ever forwarded", async () => {
+    const brand = await createBrandDirectly();
+    const admin = await createAdminDirectly();
+    const campaign = await createActiveCampaignDirectly(brand.brandProfileId, admin.userId, {
+      requiresBrandApproval: true,
+    });
+
+    const { agent: creatorAgent, csrfToken: creatorCsrf } = await registerCreatorViaHttp();
+    const applied = await creatorAgent
+      .post(`/api/creators/campaigns/${campaign.id}/apply`)
+      .set("X-CSRF-Token", creatorCsrf)
+      .send({});
+
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    await adminAgent
+      .post(`/api/admin/campaigns/applications/${applied.body.application.id}/decision`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ decision: "ACCEPTED" });
+
+    const deliverable = await adminAgent
+      .post(`/api/admin/campaigns/${campaign.id}/deliverables`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ title: "Post a thread", platform: "X" });
+
+    const firstSubmit = await creatorAgent
+      .post(`/api/creators/campaigns/${campaign.id}/submissions`)
+      .set("X-CSRF-Token", creatorCsrf)
+      .send({ deliverableId: deliverable.body.deliverable.id, postUrl: "https://x.com/post/draft", platform: "X" });
+    const submissionId = firstSubmit.body.submission.id;
+
+    // Round 1: Admin <-> Creator only. Never meant for the brand's eyes.
+    const PRIVATE_COMMENT = "INTERNAL: this creator's engagement numbers look inflated, double check before anything goes further";
+    await adminAgent
+      .post(`/api/admin/campaigns/submissions/${submissionId}/review`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ action: "REQUEST_CHANGES", comments: PRIVATE_COMMENT });
+
+    await creatorAgent
+      .post(`/api/creators/campaigns/${campaign.id}/submissions`)
+      .set("X-CSRF-Token", creatorCsrf)
+      .send({ deliverableId: deliverable.body.deliverable.id, postUrl: "https://x.com/post/final", platform: "X" });
+
+    // Round 2: Admin finally forwards, with a comment actually addressed to the brand.
+    const BRAND_FACING_COMMENT = "Looks good, ready for your review";
+    const forwardRes = await adminAgent
+      .post(`/api/admin/campaigns/submissions/${submissionId}/review`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ action: "FORWARD_TO_BRAND", comments: BRAND_FACING_COMMENT });
+    expect(forwardRes.status).toBe(200);
+
+    const { agent: brandAgent, csrfToken: brandCsrf } = await loginViaHttp(brand.email, brand.password);
+
+    // Check both brand-facing read paths: the list endpoint...
+    const list = await brandAgent.get("/api/brands/campaigns/submissions/list").query({ campaignId: campaign.id });
+    expect(list.status).toBe(200);
+    const listed = list.body.items.find((s: { id: string }) => s.id === submissionId);
+    expect(listed).toBeDefined();
+    const listedComments = listed.reviews.map((r: { comments: string | null }) => r.comments);
+    expect(listedComments).not.toContain(PRIVATE_COMMENT);
+    expect(listedComments).toContain(BRAND_FACING_COMMENT);
+    expect(
+      listed.reviews.every(
+        (r: { reviewerRole: string; decision: string }) => r.reviewerRole === "BRAND" || r.decision === "FORWARDED_TO_BRAND",
+      ),
+    ).toBe(true);
+
+    // ...and the brand's own review-submission response.
+    const decide = await brandAgent
+      .post(`/api/brands/campaigns/submissions/${submissionId}/review`)
+      .set("X-CSRF-Token", brandCsrf)
+      .send({ action: "APPROVE" });
+    expect(decide.status).toBe(200);
+    const decideComments = decide.body.submission.reviews.map((r: { comments: string | null }) => r.comments);
+    expect(decideComments).not.toContain(PRIVATE_COMMENT);
+    expect(decideComments).toContain(BRAND_FACING_COMMENT);
+  });
+
+  it("Admin still sees the complete, unfiltered review history (regression guard)", async () => {
+    const { submissionId, admin, campaign } = await setupForwardedSubmission();
+
+    const { agent: adminAgent } = await loginViaHttp(admin.email, admin.password);
+    const adminView = await adminAgent.get("/api/admin/campaigns/submissions/list").query({ campaignId: campaign.id });
+    expect(adminView.status).toBe(200);
+    const adminSubmission = adminView.body.items.find((s: { id: string }) => s.id === submissionId);
+    expect(adminSubmission.reviews.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe("brand participants response never exposes creator-private fields", () => {
   /**
    * Regression test for a real privacy defect found during Phase 5 manual

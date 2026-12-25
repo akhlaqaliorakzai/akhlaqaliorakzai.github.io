@@ -92,6 +92,30 @@ describe("Google sign-in: first-time registration", () => {
     expect(profile?.countryRegion).toBeNull();
   });
 
+  it("reports onboardingComplete: false immediately after a first-time Google signup (no country/region or X profile yet)", async () => {
+    queueGooglePayload();
+    const { agent, csrfToken } = await signInWithGoogle();
+    const me = await agent.get("/api/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body.onboardingComplete).toBe(false);
+
+    // Confirms this isn't just a one-off read: filling in the two missing
+    // pieces (the same way the Creator Profile page does it) flips it to
+    // true, proving the flag is actually derived from real data, not
+    // frozen at account-creation time.
+    await agent
+      .patch("/api/creators/me")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ countryRegion: "Canada" });
+    await agent
+      .put("/api/creators/me/social-accounts/X")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ profileUrl: "https://x.com/googlecreator" });
+
+    const meAfter = await agent.get("/api/auth/me");
+    expect(meAfter.body.onboardingComplete).toBe(true);
+  });
+
   it("rejects an unverified email before creating anything", async () => {
     const payload = queueGooglePayload({ email_verified: false });
     const { response } = await signInWithGoogle();

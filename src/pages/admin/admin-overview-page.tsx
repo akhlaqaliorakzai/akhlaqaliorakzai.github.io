@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AlertCircle,
   Briefcase,
   CheckCircle2,
   Clock,
@@ -10,16 +11,53 @@ import {
   Users,
 } from "lucide-react";
 import { PageLoader } from "@/components/shared/page-loader";
+import { EmptyState } from "@/components/shared/empty-state";
 import { StatTile } from "@/features/tracking/components/stat-tile";
 import { adminCampaignsService } from "@/services/admin-campaigns.service";
 import type { AdminDashboardStats } from "@/types/campaign-management";
 
 export default function AdminOverviewPage() {
   const [stats, setStats] = useState<AdminDashboardStats | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    adminCampaignsService
+      .dashboard()
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setStats(res.stats);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
 
   useEffect(() => {
-    adminCampaignsService.dashboard().then((res) => setStats(res.stats));
+    load(false);
   }, []);
+
+  if (hasError && !stats) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load the overview"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
   if (!stats) return <PageLoader />;
 

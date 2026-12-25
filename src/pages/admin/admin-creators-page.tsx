@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, Users } from "lucide-react";
+import { AlertCircle, Loader2, Search, Users } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -32,10 +33,14 @@ export default function AdminCreatorsPage() {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PaginatedResult<AdminCreatorSearchResult> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    else setLoading(true);
     adminDirectoryService
       .searchCreators({
         search: search || undefined,
@@ -45,14 +50,24 @@ export default function AdminCreatorsPage() {
         pageSize: 10,
       })
       .then((res) => {
-        if (active) {
-          setResult(res);
-          setLoading(false);
-        }
+        if (requestId !== requestIdRef.current) return;
+        setResult(res);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+        else setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+  }
+
+  useEffect(() => {
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, platform, verificationStatus, page]);
 
   return (
@@ -117,7 +132,16 @@ export default function AdminCreatorsPage() {
         </Select>
       </Card>
 
-      {loading ? (
+      {hasError && !result ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn't load creators"
+          description="Something went wrong reaching the server. Check your connection and try again."
+          actionLabel="Retry"
+          onAction={() => load(true)}
+          isActionLoading={isRetrying}
+        />
+      ) : loading ? (
         <div className="flex flex-col gap-3">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-20 rounded-xl" />
@@ -131,6 +155,15 @@ export default function AdminCreatorsPage() {
         />
       ) : (
         <>
+          {hasError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
+              <span>Couldn't refresh creators. Showing the last loaded page.</span>
+              <Button variant="secondary" size="sm" onClick={() => load(true)} disabled={isRetrying}>
+                {isRetrying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Retry
+              </Button>
+            </div>
+          )}
           <div className="flex flex-col gap-2.5">
             {result.items.map((creator) => (
               <Link key={creator.id} to={APP_ROUTES.admin.creatorDetail(creator.id)}>

@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { isSupportedCurrencyCode } from "@/constants/iso-currency-codes";
 import {
   Dialog,
   DialogContent,
@@ -32,7 +33,11 @@ import type { AdminPayment } from "@/types/finance";
 const createPaymentSchema = z.object({
   creatorProfileId: z.string().uuid("Select a creator"),
   amountDollars: z.coerce.number().positive("Enter an amount greater than zero"),
-  currency: z.string().trim().length(3).toUpperCase().default("USD"),
+  currency: z
+    .string()
+    .trim()
+    .length(3, "Enter a 3-letter currency code")
+    .refine(isSupportedCurrencyCode, { message: "Enter a real ISO 4217 currency code (e.g. USD, EUR, GBP)" }),
   description: z.string().trim().min(3, "Describe what this payment is for").max(2000),
 });
 
@@ -67,7 +72,7 @@ export function CreatePaymentDialog({ onCreated }: CreatePaymentDialogProps) {
       const { payment } = await adminFinanceService.createPayment({
         creatorProfileId: values.creatorProfileId,
         amountCents: Math.round(values.amountDollars * 100),
-        currency: values.currency,
+        currency: values.currency.toUpperCase(),
         description: values.description,
       });
       onCreated(payment);
@@ -129,7 +134,13 @@ export function CreatePaymentDialog({ onCreated }: CreatePaymentDialogProps) {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="payment-currency">Currency</Label>
-              <Input id="payment-currency" maxLength={3} {...register("currency")} />
+              <Input
+                id="payment-currency"
+                maxLength={3}
+                aria-invalid={!!errors.currency}
+                {...register("currency", { onChange: (e) => setValue("currency", e.target.value.toUpperCase()) })}
+              />
+              {errors.currency && <p className="text-xs text-destructive">{errors.currency.message}</p>}
             </div>
           </div>
 

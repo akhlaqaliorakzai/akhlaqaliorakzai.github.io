@@ -195,8 +195,13 @@ export async function findOrCreateOrLinkGoogleUser(
         creatorProfile: {
           // countryRegion intentionally omitted (stays null) — Google
           // doesn't provide it, and onboarding is never silently treated as
-          // complete; see the `onboardingComplete` flag in
-          // creators.routes.ts.
+          // complete. `GET /api/auth/me` reports `onboardingComplete: false`
+          // for this account until country/region + an X profile are added
+          // (see creators/onboarding.ts) — the frontend's RouteGuard then
+          // redirects every /app/creator/* route except the profile page
+          // itself to that profile page until it's done, so this new
+          // account never gets unrestricted portal access with missing
+          // required information.
           create: { displayName, referralCode },
         },
         externalAccounts: {

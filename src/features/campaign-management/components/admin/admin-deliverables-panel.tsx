@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ListChecks, Loader2, Plus } from "lucide-react";
+import { AlertCircle, ListChecks, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,9 @@ import { formatDate } from "@/utils/format";
 
 export function AdminDeliverablesPanel({ campaignId }: { campaignId: string }) {
   const [deliverables, setDeliverables] = useState<CampaignDeliverable[] | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -24,11 +27,30 @@ export function AdminDeliverablesPanel({ campaignId }: { campaignId: string }) {
   const [dueDate, setDueDate] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function refresh() {
-    adminCampaignsService.listDeliverables(campaignId).then((res) => setDeliverables(res.deliverables));
+  function load(isRetry = false) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    adminCampaignsService
+      .listDeliverables(campaignId)
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setDeliverables(res.deliverables);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
   }
 
-  useEffect(refresh, [campaignId]);
+  useEffect(() => {
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campaignId]);
 
   async function handleCreate() {
     setIsSubmitting(true);
@@ -45,7 +67,7 @@ export function AdminDeliverablesPanel({ campaignId }: { campaignId: string }) {
       setPlatform("");
       setDueDate("");
       setShowForm(false);
-      refresh();
+      load();
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Something went wrong.";
       toast.error("Couldn't add deliverable", { description: message });
@@ -112,25 +134,47 @@ export function AdminDeliverablesPanel({ campaignId }: { campaignId: string }) {
         </Card>
       )}
 
-      {deliverables === null ? (
+      {hasError && !deliverables ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn't load deliverables"
+          description="Something went wrong reaching the server. Check your connection and try again."
+          actionLabel="Retry"
+          onAction={() => load(true)}
+          isActionLoading={isRetrying}
+        />
+      ) : deliverables === null ? (
         <Skeleton className="h-24 rounded-xl" />
-      ) : deliverables.length === 0 ? (
-        <EmptyState icon={ListChecks} title="No deliverables yet" description="Add what creators need to post for this campaign." />
       ) : (
-        <div className="flex flex-col gap-2.5">
-          {deliverables.map((d) => (
-            <Card key={d.id} className="flex items-center justify-between gap-4 p-4">
-              <div className="min-w-0">
-                <p className="font-medium">{d.title}</p>
-                {d.description && <p className="mt-0.5 text-sm text-muted-foreground">{d.description}</p>}
-              </div>
-              <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
-                {d.platform && <span>{CAMPAIGN_PLATFORM_META[d.platform].label}</span>}
-                {d.dueDate && <span>Due {formatDate(d.dueDate)}</span>}
-              </div>
-            </Card>
-          ))}
-        </div>
+        <>
+          {hasError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
+              <span>Couldn't refresh deliverables. Showing the last loaded results.</span>
+              <Button variant="secondary" size="sm" onClick={() => load(true)} disabled={isRetrying}>
+                {isRetrying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Retry
+              </Button>
+            </div>
+          )}
+          {deliverables.length === 0 ? (
+            <EmptyState icon={ListChecks} title="No deliverables yet" description="Add what creators need to post for this campaign." />
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {deliverables.map((d) => (
+                <Card key={d.id} className="flex items-center justify-between gap-4 p-4">
+                  <div className="min-w-0">
+                    <p className="font-medium">{d.title}</p>
+                    {d.description && <p className="mt-0.5 text-sm text-muted-foreground">{d.description}</p>}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+                    {d.platform && <span>{CAMPAIGN_PLATFORM_META[d.platform].label}</span>}
+                    {d.dueDate && <span>Due {formatDate(d.dueDate)}</span>}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

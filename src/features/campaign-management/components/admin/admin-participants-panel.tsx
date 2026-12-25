@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, UserMinus, Users } from "lucide-react";
+import { AlertCircle, Loader2, UserMinus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,19 +17,63 @@ import { Badge } from "@/components/ui/badge";
 
 export function AdminParticipantsPanel({ campaignId }: { campaignId: string }) {
   const [participants, setParticipants] = useState<CampaignParticipant[] | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
   const [creators, setCreators] = useState<AdminCreatorListItem[] | null>(null);
   const [selectedCreatorId, setSelectedCreatorId] = useState("");
   const [isAssigning, setIsAssigning] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<CampaignParticipant | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
 
-  function refresh() {
-    adminCampaignsService.listParticipants(campaignId).then((res) => setParticipants(res.participants));
+  function refresh(isRetry = false) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    adminCampaignsService
+      .listParticipants(campaignId)
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setParticipants(res.participants);
+        setHasError(false);
+        hasLoadedOnceRef.current = true;
+      })
+      .catch((err) => {
+        if (requestId !== requestIdRef.current) return;
+        // A failed refresh after an already-successful load (e.g. right
+        // after assigning/removing a participant) must not replace the
+        // visible list with a persistent error — the action itself already
+        // succeeded independently (its own success toast already fired),
+        // so this just means the list may be stale. Keep the original
+        // toast-only behavior for that case, and never clear
+        // `participants` — whatever was already on screen stays in place.
+        // Only a failure before any successful load gets the persistent,
+        // retryable error state.
+        if (hasLoadedOnceRef.current) {
+          const message = err instanceof ApiError ? err.message : "Something went wrong.";
+          toast.error("Couldn't load participants", { description: message });
+        } else {
+          setHasError(true);
+        }
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
   }
 
-  useEffect(refresh, [campaignId]);
   useEffect(() => {
-    adminDirectoryService.listCreators().then((res) => setCreators(res.creators));
+    refresh(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campaignId]);
+  useEffect(() => {
+    adminDirectoryService
+      .listCreators()
+      .then((res) => setCreators(res.creators))
+      .catch((err) => {
+        const message = err instanceof ApiError ? err.message : "Something went wrong.";
+        toast.error("Couldn't load creators", { description: message });
+      });
   }, []);
 
   const assignableCreators = creators?.filter(
@@ -66,6 +110,19 @@ export function AdminParticipantsPanel({ campaignId }: { campaignId: string }) {
     } finally {
       setIsRemoving(false);
     }
+  }
+
+  if (hasError && participants === null) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load participants"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => refresh(true)}
+        isActionLoading={isRetrying}
+      />
+    );
   }
 
   return (

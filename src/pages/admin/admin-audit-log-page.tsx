@@ -1,51 +1,15 @@
-import { useEffect, useState } from "react";
-import { History } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, History, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { adminDirectoryService } from "@/services/admin-directory.service";
-import type { AuditAction, AuditLogEntry } from "@/types/admin-account";
+import { AUDIT_ACTIONS, type AuditAction, type AuditLogEntry } from "@/types/admin-account";
 import type { PaginatedResult } from "@/types/campaign-management";
 import { formatDate } from "@/utils/format";
-
-const AUDIT_ACTIONS: AuditAction[] = [
-  "USER_REGISTERED",
-  "USER_LOGIN_SUCCESS",
-  "USER_LOGIN_FAILED",
-  "USER_LOGOUT",
-  "USER_DEACTIVATED",
-  "USER_REACTIVATED",
-  "BRAND_INVITATION_CREATED",
-  "BRAND_INVITATION_ACCEPTED",
-  "BRAND_INVITATION_REVOKED",
-  "ADMIN_BOOTSTRAPPED",
-  "CAMPAIGN_CREATED",
-  "CAMPAIGN_UPDATED",
-  "CAMPAIGN_STATUS_CHANGED",
-  "CAMPAIGN_APPLICATION_SUBMITTED",
-  "CAMPAIGN_APPLICATION_WITHDRAWN",
-  "CAMPAIGN_APPLICATION_DECIDED",
-  "CAMPAIGN_PARTICIPANT_ASSIGNED",
-  "CAMPAIGN_PARTICIPANT_REMOVED",
-  "CAMPAIGN_DELIVERABLE_CREATED",
-  "CAMPAIGN_DELIVERABLE_UPDATED",
-  "SUBMISSION_CREATED",
-  "SUBMISSION_RESUBMITTED",
-  "SUBMISSION_REVIEWED",
-  "EXTERNAL_ACCOUNT_LINKED",
-  "SOCIAL_METRIC_SUBMITTED",
-  "SOCIAL_METRIC_REVIEWED",
-  "SOCIAL_METRIC_API_SYNCED",
-  "CREATOR_REFERRAL_RECORDED",
-  "CREATOR_REFERRAL_REVOKED",
-  "WALLET_ADDED",
-  "WALLET_UPDATED",
-  "WALLET_REMOVED",
-  "PAYMENT_RECORD_CREATED",
-  "PAYMENT_STATUS_CHANGED",
-];
 
 function actionLabel(action: AuditAction): string {
   return action
@@ -59,11 +23,41 @@ export default function AdminAuditLogPage() {
   const [action, setAction] = useState<AuditAction | "All">("All");
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PaginatedResult<AuditLogEntry> | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
 
-  useEffect(() => {
+  function load(isRetry = false) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
     adminDirectoryService
       .listAuditLog({ action: action === "All" ? undefined : action, page, pageSize: 25 })
-      .then(setResult);
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setResult(res);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        // Deliberately does not clear `result` — a failed load/refresh
+        // (whether the initial load, a filter/page change, or a retry)
+        // leaves whatever was already on screen in place rather than
+        // wiping it. Only a failure before any successful load gets the
+        // persistent, full-page error state below; once a page has loaded
+        // once, a later failure instead surfaces as the inline "couldn't
+        // refresh" banner so the admin can see and retry without losing
+        // their place.
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
+
+  useEffect(() => {
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [action, page]);
 
   return (
@@ -98,7 +92,16 @@ export default function AdminAuditLogPage() {
         </Select>
       </Card>
 
-      {result === null ? (
+      {hasError && result === null ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn't load the audit log"
+          description="Something went wrong reaching the server. Check your connection and try again."
+          actionLabel="Retry"
+          onAction={() => load(true)}
+          isActionLoading={isRetrying}
+        />
+      ) : result === null ? (
         <div className="flex flex-col gap-2.5">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-16 rounded-xl" />
@@ -108,6 +111,15 @@ export default function AdminAuditLogPage() {
         <EmptyState icon={History} title="No entries match that filter" description="Try a different action filter." />
       ) : (
         <>
+          {hasError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
+              <span>Couldn't refresh the audit log. Showing the last loaded results.</span>
+              <Button variant="secondary" size="sm" onClick={() => load(true)} disabled={isRetrying}>
+                {isRetrying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Retry
+              </Button>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             {result.items.map((entry) => (
               <Card key={entry.id} className="flex flex-col gap-1.5 p-4">

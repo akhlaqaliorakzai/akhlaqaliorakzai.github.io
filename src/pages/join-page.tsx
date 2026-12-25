@@ -3,16 +3,22 @@ import { Container } from "@/components/shared/container";
 import { Card } from "@/components/ui/card";
 import { CreatorRegisterForm } from "@/features/auth/components/creator-register-form";
 import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
-import { XSignInButton } from "@/features/auth/components/x-sign-in-button";
 import { useAuthProviders } from "@/features/auth/hooks/use-auth-providers";
 import { useAuth } from "@/app/providers/auth-provider";
 import { APP_ROUTES } from "@/constants/app-routes";
 import { ROUTES } from "@/constants/routes";
+import { useDocumentMeta } from "@/hooks/use-document-meta";
 
 export default function JoinPage() {
   const { loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const providers = useAuthProviders();
+  useDocumentMeta({
+    title: "Join as a Creator — Creator League",
+    description:
+      "Create a Creator League creator account. Brands are onboarded by invitation from our team, not self-registration.",
+    robots: "noindex, follow",
+  });
 
   async function handleGoogleCredential(idToken: string) {
     await loginWithGoogle(idToken);
@@ -20,8 +26,8 @@ export default function JoinPage() {
   }
 
   return (
-    <div className="py-14 sm:py-20">
-      <Container className="max-w-md">
+    <div className="flex min-h-full items-center justify-center py-14 sm:py-20">
+      <Container className="max-w-xl">
         <div className="mb-8 text-center">
           <span className="text-xs font-medium uppercase tracking-wider text-accent-violet">
             Join as a creator
@@ -35,14 +41,17 @@ export default function JoinPage() {
           </p>
         </div>
 
-        <Card className="flex flex-col gap-6 p-6 sm:p-8">
+        <Card className="flex flex-col gap-6 p-8 sm:p-10">
           <div className="flex flex-col gap-3">
             <GoogleSignInButton
               onCredential={handleGoogleCredential}
               backendEnabled={providers?.google.enabled}
               backendReason={providers?.google.reason}
             />
-            <XSignInButton reason={providers?.x.reason} />
+            <p className="text-center text-xs text-muted-foreground">
+              Google only handles sign-in — you'll still need to add your required X profile right
+              after, before the rest of your portal unlocks.
+            </p>
           </div>
 
           <div className="flex items-center gap-3">

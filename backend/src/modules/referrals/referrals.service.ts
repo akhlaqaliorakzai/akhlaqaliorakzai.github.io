@@ -42,6 +42,17 @@ export async function getOwnReferralInfo(creatorProfileId: string) {
           referred: { select: { id: true, displayName: true } },
         },
       },
+      // Brands this creator was credited with referring — set only by an
+      // Admin at brand-invitation time (see invitations.service.ts), never
+      // by the creator themselves. Still scoped to `where: { id:
+      // creatorProfileId }` above, so a creator can only ever see their
+      // own credits. No amount/commission field is selected — BrandProfile
+      // has none to select; this is relationship record-keeping only, same
+      // as `referralsMade` above.
+      brandReferrals: {
+        orderBy: { createdAt: "desc" },
+        select: { id: true, companyName: true, createdAt: true },
+      },
     },
   });
 }

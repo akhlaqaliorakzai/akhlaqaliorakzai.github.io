@@ -18,6 +18,14 @@ export type ReviewerRole = "ADMIN" | "BRAND";
 export type ReviewDecision = "FORWARDED_TO_BRAND" | "APPROVED" | "REJECTED" | "CHANGES_REQUESTED";
 
 /**
+ * Phase 3 — independent of `CampaignStatus` above. NULL means "not part of
+ * this workflow" (every campaign Admin creates directly, before or after
+ * Phase 3, has `reviewStatus: null` forever). Only set on a campaign a
+ * Brand created themselves. See docs/PHASE3_BRAND_CAMPAIGN_REVIEW.md.
+ */
+export type CampaignReviewStatus = "DRAFT" | "PENDING_REVIEW" | "CHANGES_REQUESTED" | "APPROVED" | "REJECTED";
+
+/**
  * Matches backend's `SocialPlatform` enum exactly (prisma/schema.prisma) —
  * this is a DIFFERENT, smaller set than `types/project.ts`'s `Platform`
  * (which is marketplace-display-only and includes TikTok/Farcaster/Discord
@@ -34,9 +42,13 @@ export interface Campaign {
   createdByUserId: string;
   title: string;
   slug: string;
-  description: string;
-  objective: string;
+  /** Nullable since Phase 3 — a Brand can save a bare "title only" draft before filling this in. Always non-null for an ACTIVE campaign. */
+  description: string | null;
+  /** Nullable since Phase 3 — see `description` above. */
+  objective: string | null;
   status: CampaignStatus;
+  /** NULL for every Admin-created campaign (before or after Phase 3). Only set on a Brand-created campaign — see `CampaignReviewStatus`. */
+  reviewStatus: CampaignReviewStatus | null;
   startDate: string | null;
   endDate: string | null;
   applicationDeadline: string | null;
@@ -66,6 +78,19 @@ export interface CampaignDeliverable {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Phase 3 — one row per Admin decision on a Brand-submitted campaign. Only ever returned alongside the admin or the owning brand's own campaign detail response, never the creator-facing one. */
+export interface CampaignReview {
+  id: string;
+  campaignId: string;
+  reviewerUserId: string;
+  decision: ReviewDecision;
+  comments: string | null;
+  previousStatus: CampaignReviewStatus;
+  newStatus: CampaignReviewStatus;
+  createdAt: string;
+  reviewer?: { email: string };
 }
 
 export interface CampaignApplication {
@@ -166,7 +191,10 @@ export interface CreatorDashboardStats {
   availableCampaigns: number;
   pendingApplications: number;
   acceptedCampaigns: number;
-  pendingReviews: number;
+  /** A submission an Admin hasn't looked at yet — distinct from `withBrandForReview`. */
+  awaitingAdminReview: number;
+  /** Admin already forwarded this to the Brand; waiting on the Brand's decision, not Admin's. */
+  withBrandForReview: number;
   approvedSubmissions: number;
   changesRequested: number;
 }
@@ -180,4 +208,15 @@ export interface BrandDashboardStats {
   approvedSubmissions: number;
   rejectedSubmissions: number;
   totalDeliverables: number;
+  /** Phase 3 review-workflow counts — only non-zero for campaigns this brand created itself. */
+  draftCampaigns: number;
+  changesRequestedCampaigns: number;
+  pendingReviewCampaigns: number;
+  recentCampaigns: Array<{
+    id: string;
+    title: string;
+    status: CampaignStatus;
+    reviewStatus: CampaignReviewStatus | null;
+    updatedAt: string;
+  }>;
 }

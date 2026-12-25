@@ -7,6 +7,8 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FieldError } from "@/components/shared/field-error";
+import { PasswordInput } from "@/components/shared/password-input";
 import { useAuth } from "@/app/providers/auth-provider";
 import { APP_ROUTES } from "@/constants/app-routes";
 import { ApiError } from "@/services/api-client";
@@ -41,10 +43,32 @@ export function CreatorRegisterForm() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="register-name">Name</Label>
-        <Input id="register-name" placeholder="Jordan Lee" aria-invalid={!!errors.name} {...register("name")} />
-        {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="register-name">Name</Label>
+          <Input
+            id="register-name"
+            placeholder="Jordan Lee"
+            aria-invalid={!!errors.name}
+            aria-required="true"
+            aria-describedby={errors.name ? "register-name-error" : undefined}
+            {...register("name")}
+          />
+          <FieldError id="register-name-error" message={errors.name?.message} />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="register-country">Country / region</Label>
+          <Input
+            id="register-country"
+            placeholder="e.g. Canada"
+            aria-invalid={!!errors.countryRegion}
+            aria-required="true"
+            aria-describedby={errors.countryRegion ? "register-country-error" : undefined}
+            {...register("countryRegion")}
+          />
+          <FieldError id="register-country-error" message={errors.countryRegion?.message} />
+        </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -52,39 +76,31 @@ export function CreatorRegisterForm() {
         <Input
           id="register-email"
           type="email"
-          autoComplete="email"
+          autoComplete="username"
           placeholder="you@email.com"
           aria-invalid={!!errors.email}
+          aria-required="true"
+          aria-describedby={errors.email ? "register-email-error" : undefined}
           {...register("email")}
         />
-        {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+        <FieldError id="register-email-error" message={errors.email?.message} />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="register-password">Password</Label>
-        <Input
+        <PasswordInput
           id="register-password"
-          type="password"
           autoComplete="new-password"
           aria-invalid={!!errors.password}
+          aria-required="true"
+          aria-describedby="register-password-error"
           {...register("password")}
         />
-        {errors.password ? (
-          <p className="text-xs text-destructive">{errors.password.message}</p>
-        ) : (
-          <p className="text-xs text-muted-foreground">At least 10 characters, with a letter and a number.</p>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="register-country">Country / region</Label>
-        <Input
-          id="register-country"
-          placeholder="e.g. Canada"
-          aria-invalid={!!errors.countryRegion}
-          {...register("countryRegion")}
+        <FieldError
+          id="register-password-error"
+          message={errors.password?.message}
+          hint="At least 10 characters, with a letter and a number."
         />
-        {errors.countryRegion && <p className="text-xs text-destructive">{errors.countryRegion.message}</p>}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -93,15 +109,15 @@ export function CreatorRegisterForm() {
           id="register-x"
           placeholder="https://x.com/yourhandle"
           aria-invalid={!!errors.xProfileUrl}
+          aria-required="true"
+          aria-describedby="register-x-error"
           {...register("xProfileUrl")}
         />
-        {errors.xProfileUrl ? (
-          <p className="text-xs text-destructive">{errors.xProfileUrl.message}</p>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Required. This is recorded as a submitted profile link — not verified yet.
-          </p>
-        )}
+        <FieldError
+          id="register-x-error"
+          message={errors.xProfileUrl?.message}
+          hint="Required. This is recorded as a submitted profile link — not verified yet."
+        />
       </div>
 
       {serverError && <p className="text-sm text-destructive">{serverError}</p>}

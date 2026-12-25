@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { FileText, Loader2 } from "lucide-react";
+import { AlertCircle, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,26 +15,70 @@ import { formatDate } from "@/utils/format";
 
 export function CreatorApplicationsTab() {
   const [applications, setApplications] = useState<CampaignApplication[] | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
-  function refresh() {
-    creatorCampaignsService.myApplications().then((res) => setApplications(res.applications));
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    creatorCampaignsService
+      .myApplications()
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setApplications(res.applications);
+        setHasError(false);
+        hasLoadedOnceRef.current = true;
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        // A failed refresh after an already-successful load (e.g. right
+        // after withdrawing) must not replace the visible list with a
+        // full-page error — the withdrawal itself already succeeded, so
+        // this just means the view may be slightly stale.
+        if (hasLoadedOnceRef.current) {
+          toast.error("Couldn't refresh your applications", { description: "Showing what was last loaded." });
+        } else {
+          setHasError(true);
+        }
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
   }
 
-  useEffect(refresh, []);
+  useEffect(() => {
+    load(false);
+  }, []);
 
   async function handleWithdraw(applicationId: string) {
     setWithdrawingId(applicationId);
     try {
       await creatorCampaignsService.withdrawApplication(applicationId);
       toast.success("Application withdrawn");
-      refresh();
+      load(false);
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Something went wrong.";
       toast.error("Couldn't withdraw application", { description: message });
     } finally {
       setWithdrawingId(null);
     }
+  }
+
+  if (hasError && applications === null) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load your applications"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
   }
 
   if (applications === null) {

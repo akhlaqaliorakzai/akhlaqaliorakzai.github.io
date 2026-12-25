@@ -54,8 +54,8 @@ export function CampaignForm({ mode, initialCampaign, isSubmitting, onSubmit, su
       ? {
           brandId: initialCampaign.brandId,
           title: initialCampaign.title,
-          description: initialCampaign.description,
-          objective: initialCampaign.objective,
+          description: initialCampaign.description ?? "",
+          objective: initialCampaign.objective ?? "",
           startDate: toDateInputValue(initialCampaign.startDate),
           endDate: toDateInputValue(initialCampaign.endDate),
           applicationDeadline: toDateInputValue(initialCampaign.applicationDeadline),

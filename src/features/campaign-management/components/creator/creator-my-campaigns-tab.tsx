@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Briefcase } from "lucide-react";
+import { AlertCircle, Briefcase } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,10 +13,46 @@ import type { CampaignParticipant } from "@/types/campaign-management";
 
 export function CreatorMyCampaignsTab() {
   const [participations, setParticipations] = useState<CampaignParticipant[] | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    creatorCampaignsService
+      .myParticipations()
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setParticipations(res.participations);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
 
   useEffect(() => {
-    creatorCampaignsService.myParticipations().then((res) => setParticipations(res.participations));
+    load(false);
   }, []);
+
+  if (hasError && participations === null) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load your campaigns"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
   if (participations === null) {
     return (

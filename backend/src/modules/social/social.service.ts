@@ -2,6 +2,7 @@ import type { Prisma, SocialPlatform } from "@prisma/client";
 import { prisma } from "../../db/prisma.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { writeAuditLog } from "../../utils/audit.js";
+import { createNotification } from "../../utils/notifications.js";
 import { fetchYoutubeChannelStats, parseYoutubeChannelRef } from "./youtube.service.js";
 import type { ListSocialMetricsQuery, SubmitSocialMetricsInput } from "./social.schemas.js";
 
@@ -228,17 +229,26 @@ export async function reviewSocialMetricSubmission(
   reviewNote: string | undefined,
   reviewerUserId: string,
 ) {
-  const submission = await prisma.socialMetricSubmission.findUnique({ where: { id: submissionId } });
+  const submission = await prisma.socialMetricSubmission.findUnique({
+    where: { id: submissionId },
+    include: { socialAccount: { select: { platform: true, creatorProfile: { select: { userId: true } } } } },
+  });
   if (!submission) throw new HttpError(404, "Submission not found.");
   if (submission.status !== "PENDING") {
     throw new HttpError(409, "This submission has already been reviewed.");
   }
 
   const updated = await prisma.$transaction(async (tx) => {
-    const result = await tx.socialMetricSubmission.update({
-      where: { id: submissionId },
+    // Conditional on `status: "PENDING"` as part of the WHERE — a second
+    // request racing this one on the same submission affects 0 rows here,
+    // not a second successful review.
+    const { count } = await tx.socialMetricSubmission.updateMany({
+      where: { id: submissionId, status: "PENDING" },
       data: { status: decision, reviewedByUserId: reviewerUserId, reviewNote, reviewedAt: new Date() },
     });
+    if (count === 0) {
+      throw new HttpError(409, "This submission has already been reviewed.");
+    }
 
     if (decision === "APPROVED") {
       // Reflects "this account now has credible, admin-reviewed
@@ -251,7 +261,7 @@ export async function reviewSocialMetricSubmission(
       });
     }
 
-    return result;
+    return tx.socialMetricSubmission.findUniqueOrThrow({ where: { id: submissionId } });
   });
 
   await writeAuditLog({
@@ -260,6 +270,17 @@ export async function reviewSocialMetricSubmission(
     targetType: "SocialMetricSubmission",
     targetId: submissionId,
     metadata: { decision },
+  });
+
+  // Never includes the admin's `reviewNote` — only the fact of the
+  // decision and which platform it was for.
+  await createNotification({
+    userId: submission.socialAccount.creatorProfile.userId,
+    type: decision === "APPROVED" ? "SOCIAL_METRICS_APPROVED" : "SOCIAL_METRICS_REJECTED",
+    title: decision === "APPROVED" ? "Your social statistics were approved" : "Your social statistics were not approved",
+    body: submission.socialAccount.platform,
+    targetType: "SocialMetricSubmission",
+    targetId: submissionId,
   });
 
   return updated;

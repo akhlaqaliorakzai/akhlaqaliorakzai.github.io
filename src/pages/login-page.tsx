@@ -9,20 +9,27 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FieldError } from "@/components/shared/field-error";
+import { PasswordInput } from "@/components/shared/password-input";
 import { useAuth } from "@/app/providers/auth-provider";
 import { APP_ROUTES } from "@/constants/app-routes";
 import { ROUTES } from "@/constants/routes";
 import { ApiError } from "@/services/api-client";
 import { loginSchema, type LoginFormValues } from "@/features/auth/types/login-schema";
 import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
-import { XSignInButton } from "@/features/auth/components/x-sign-in-button";
 import { useAuthProviders } from "@/features/auth/hooks/use-auth-providers";
+import { useDocumentMeta } from "@/hooks/use-document-meta";
 
 export default function LoginPage() {
   const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const providers = useAuthProviders();
+  useDocumentMeta({
+    title: "Sign in — Creator League",
+    description: "Sign in to your Creator League creator, brand, or admin account.",
+    robots: "noindex, follow",
+  });
   const [serverError, setServerError] = useState<string | null>(null);
 
   function goToPortal() {
@@ -30,21 +37,25 @@ export default function LoginPage() {
     navigate(redirectTo, { replace: true });
   }
 
-  async function handleGoogleCredential(idToken: string) {
-    await loginWithGoogle(idToken);
-    goToPortal();
-  }
-
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
-  } = useForm<LoginFormValues>({ resolver: zodResolver(loginSchema) });
+  } = useForm<LoginFormValues>({ resolver: zodResolver(loginSchema), defaultValues: { rememberMe: false } });
+
+  // Reads the checkbox's current value at call time rather than closing over
+  // a stale one — Google's own button fires outside handleSubmit, so this
+  // is the one place "Remember me" applies to that flow too.
+  async function handleGoogleCredential(idToken: string) {
+    await loginWithGoogle(idToken, getValues("rememberMe"));
+    goToPortal();
+  }
 
   async function onSubmit(values: LoginFormValues) {
     setServerError(null);
     try {
-      await login(values.email, values.password);
+      await login(values.email, values.password, values.rememberMe);
       goToPortal();
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Something went wrong. Please try again.";
@@ -54,11 +65,11 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="py-14 sm:py-20">
+    <div className="flex min-h-full items-center justify-center py-14 sm:py-20">
       <Container className="max-w-md">
-        <Card className="flex flex-col gap-6 p-6 sm:p-8">
+        <Card className="flex flex-col gap-6 p-8 sm:p-10">
           <div className="text-center">
-            <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               Creators, brands, and admins all sign in here.
             </p>
@@ -70,25 +81,40 @@ export default function LoginPage() {
               <Input
                 id="login-email"
                 type="email"
-                autoComplete="email"
+                autoComplete="username"
                 placeholder="you@email.com"
                 aria-invalid={!!errors.email}
+                aria-required="true"
+                aria-describedby={errors.email ? "login-email-error" : undefined}
                 {...register("email")}
               />
-              {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+              <FieldError id="login-email-error" message={errors.email?.message} />
             </div>
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="login-password">Password</Label>
-              <Input
+              <PasswordInput
                 id="login-password"
-                type="password"
                 autoComplete="current-password"
                 aria-invalid={!!errors.password}
+                aria-required="true"
+                aria-describedby={errors.password ? "login-password-error" : undefined}
                 {...register("password")}
               />
-              {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
+              <FieldError id="login-password-error" message={errors.password?.message} />
             </div>
+
+            <label className="flex w-fit cursor-pointer items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-accent-violet"
+                {...register("rememberMe")}
+              />
+              <span>
+                Remember me
+                <span className="block text-xs text-muted-foreground">Keep me signed in on this device.</span>
+              </span>
+            </label>
 
             {serverError && <p className="text-sm text-destructive">{serverError}</p>}
 
@@ -110,7 +136,6 @@ export default function LoginPage() {
               backendEnabled={providers?.google.enabled}
               backendReason={providers?.google.reason}
             />
-            <XSignInButton reason={providers?.x.reason} />
           </div>
 
           <p className="text-center text-sm text-muted-foreground">
@@ -118,7 +143,12 @@ export default function LoginPage() {
             <Link to={ROUTES.join} className="font-medium text-accent-violet hover:underline">
               Register here
             </Link>
-            . Brands are onboarded by invitation from the Creator League team.
+            . Brands are onboarded by invitation from the Creator League team — representing a
+            brand?{" "}
+            <Link to={ROUTES.startCampaign} className="font-medium text-accent-violet hover:underline">
+              Start a campaign
+            </Link>
+            .
           </p>
         </Card>
       </Container>

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
+import { AlertCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/empty-state";
 import { PageLoader } from "@/components/shared/page-loader";
 import { CampaignForm } from "@/features/campaign-management/components/campaign-form";
 import { APP_ROUTES } from "@/constants/app-routes";
@@ -12,12 +14,50 @@ import type { Campaign } from "@/types/campaign-management";
 export default function AdminCampaignEditPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [campaign, setCampaign] = useState<Campaign | undefined>(undefined);
+  const [notFound, setNotFound] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
+  function load(isRetry = false) {
     if (!id) return;
-    adminCampaignsService.get(id).then((res) => setCampaign(res.campaign));
+    const requestId = ++requestIdRef.current;
+    if (isRetry) {
+      setIsRetrying(true);
+    } else {
+      // A fresh (non-retry) load only ever happens when `id` itself changed
+      // — clear any error state left over from whatever campaign was
+      // previously loaded, so the loading UI takes over instead of
+      // incorrectly showing the previous id's "not found"/error state.
+      setNotFound(false);
+      setHasError(false);
+    }
+    adminCampaignsService
+      .get(id)
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setCampaign(res.campaign);
+        setNotFound(false);
+        setHasError(false);
+      })
+      .catch((err) => {
+        if (requestId !== requestIdRef.current) return;
+        // A genuine 404 (the campaign doesn't exist) is a dead end, never
+        // retry-able. Any other failure (network blip, 500) is.
+        if (err instanceof ApiError && err.status === 404) setNotFound(true);
+        else setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
+
+  useEffect(() => {
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   async function handleSubmit(payload: UpdateCampaignPayload) {
@@ -35,6 +75,30 @@ export default function AdminCampaignEditPage() {
     }
   }
 
+  if (hasError && !campaign) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load this campaign"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center">
+        <h1 className="text-xl font-semibold">Campaign not found</h1>
+        <Link to={APP_ROUTES.admin.campaigns} className="text-sm text-accent-violet hover:underline">
+          Back to campaigns
+        </Link>
+      </div>
+    );
+  }
+
   if (!campaign) return <PageLoader />;
 
   return (
@@ -46,6 +110,7 @@ export default function AdminCampaignEditPage() {
 
       <Card className="max-w-3xl p-6">
         <CampaignForm
+          key={campaign.id}
           mode="edit"
           initialCampaign={campaign}
           isSubmitting={isSubmitting}

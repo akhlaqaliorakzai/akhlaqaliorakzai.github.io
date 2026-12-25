@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle } from "lucide-react";
+import { EmptyState } from "@/components/shared/empty-state";
 import { PageLoader } from "@/components/shared/page-loader";
 import { Card } from "@/components/ui/card";
 import { creatorProfileService } from "@/services/creator-profile.service";
@@ -8,18 +10,55 @@ import { OnboardingBanner } from "@/features/social/components/onboarding-banner
 import { ProfileCompletenessMeter } from "@/features/social/components/profile-completeness-meter";
 import { ProfileVisibilityCard } from "@/features/social/components/profile-visibility-card";
 import { SocialAccountCard } from "@/features/social/components/social-account-card";
+import { ChangePasswordForm } from "@/features/auth/components/change-password-form";
 import type { CreatorProfileDetail, CreatorSocialAccount } from "@/types/social";
 
 export default function CreatorProfilePage() {
   const [profile, setProfile] = useState<CreatorProfileDetail | null>(null);
   const [completeness, setCompleteness] = useState(0);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
+
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    creatorProfileService
+      .getMe()
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setProfile(res.profile);
+        setCompleteness(res.profileCompleteness);
+        setHasError(false);
+        hasLoadedOnceRef.current = true;
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
 
   useEffect(() => {
-    creatorProfileService.getMe().then((res) => {
-      setProfile(res.profile);
-      setCompleteness(res.profileCompleteness);
-    });
+    load(false);
   }, []);
+
+  if (hasError && !profile) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load your profile"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
   if (!profile) return <PageLoader />;
 
@@ -64,8 +103,7 @@ export default function CreatorProfilePage() {
         <p className="mt-1 text-sm text-muted-foreground">
           X is required. Add any of the others you're active on. Statistics are self-reported and
           reviewed by an admin — except YouTube, where you can sync real public channel stats
-          directly (see below); see docs/SOCIAL_AUTH_AND_ANALYTICS.md and
-          docs/PHASE5_CREATOR_DISCOVERY.md for why other platforms stay manual.
+          directly (see below). Other platforms stay manual for now.
         </p>
       </div>
 
@@ -80,6 +118,10 @@ export default function CreatorProfilePage() {
           />
         ))}
       </div>
+
+      <Card className="max-w-xl p-5 sm:p-6">
+        <ChangePasswordForm />
+      </Card>
     </div>
   );
 }

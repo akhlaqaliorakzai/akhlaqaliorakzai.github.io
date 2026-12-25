@@ -41,6 +41,81 @@ describe("creator campaign discovery", () => {
     expect(res.body.items.some((c: { title: string }) => c.title === "Draft one")).toBe(false);
   });
 
+  it("excludes a campaign the creator has already applied to, regardless of that application's status", async () => {
+    const { campaign } = await setupActiveCampaign();
+    const { agent, csrfToken } = await registerCreatorViaHttp();
+
+    const applied = await agent.post(`/api/creators/campaigns/${campaign.id}/apply`).set("X-CSRF-Token", csrfToken).send({});
+    let res = await agent.get("/api/creators/campaigns");
+    expect(res.body.items.some((c: { id: string }) => c.id === campaign.id)).toBe(false);
+
+    // Still excluded after withdrawal — "any application row," not "any PENDING one."
+    await agent
+      .post(`/api/creators/campaigns/applications/${applied.body.application.id}/withdraw`)
+      .set("X-CSRF-Token", csrfToken);
+    res = await agent.get("/api/creators/campaigns");
+    expect(res.body.items.some((c: { id: string }) => c.id === campaign.id)).toBe(false);
+  });
+
+  it("excludes a campaign where the creator is already an ACTIVE participant, even with no application row at all", async () => {
+    const { campaign, admin } = await setupActiveCampaign();
+    const { agent, email } = await registerCreatorViaHttp();
+    const creatorProfileId = await getCreatorProfileId(email);
+
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    const assign = await adminAgent
+      .post(`/api/admin/campaigns/${campaign.id}/participants`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ creatorProfileId });
+    expect(assign.status).toBe(201);
+
+    const res = await agent.get("/api/creators/campaigns");
+    expect(res.body.items.some((c: { id: string }) => c.id === campaign.id)).toBe(false);
+  });
+
+  it("excludes a campaign whose application deadline has passed, and includes one whose deadline hasn't", async () => {
+    const { campaign: expired } = await setupActiveCampaign({ applicationDeadline: new Date(Date.now() - 86_400_000) });
+    const { campaign: open } = await setupActiveCampaign({ applicationDeadline: new Date(Date.now() + 86_400_000) });
+
+    const { agent } = await registerCreatorViaHttp();
+    const res = await agent.get("/api/creators/campaigns");
+
+    expect(res.body.items.some((c: { id: string }) => c.id === expired.id)).toBe(false);
+    expect(res.body.items.some((c: { id: string }) => c.id === open.id)).toBe(true);
+  });
+
+  it("never excludes a withdrawn application or a removed participation from the creator's own historical views", async () => {
+    const { campaign, admin } = await setupActiveCampaign();
+    const { agent, csrfToken, email } = await registerCreatorViaHttp();
+
+    const applied = await agent.post(`/api/creators/campaigns/${campaign.id}/apply`).set("X-CSRF-Token", csrfToken).send({});
+    await agent
+      .post(`/api/creators/campaigns/applications/${applied.body.application.id}/withdraw`)
+      .set("X-CSRF-Token", csrfToken);
+
+    const mine = await agent.get("/api/creators/campaigns/applications/mine");
+    expect(mine.body.applications.some((a: { id: string; status: string }) => a.id === applied.body.application.id && a.status === "WITHDRAWN")).toBe(true);
+
+    // Separately: a removed participant's history must also survive.
+    const creatorProfileId = await getCreatorProfileId(email);
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    const assign = await adminAgent
+      .post(`/api/admin/campaigns/${campaign.id}/participants`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ creatorProfileId });
+    await adminAgent
+      .post(`/api/admin/campaigns/participants/${assign.body.participant.id}/remove`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ reason: "No longer needed" });
+
+    const participations = await agent.get("/api/creators/campaigns/participations/mine");
+    expect(
+      participations.body.participations.some(
+        (p: { id: string; status: string }) => p.id === assign.body.participant.id && p.status === "REMOVED",
+      ),
+    ).toBe(true);
+  });
+
   it("404s on a DRAFT campaign's detail route for a creator", async () => {
     const brand = await createBrandDirectly();
     const admin = await createAdminDirectly();
@@ -220,6 +295,115 @@ describe("creator applications", () => {
   });
 });
 
+describe("creator application history: review-note privacy", () => {
+  it("still returns every field the Creator Portal needs for its own application history", async () => {
+    const { campaign } = await setupActiveCampaign();
+    const { agent, csrfToken } = await registerCreatorViaHttp();
+
+    const applied = await agent
+      .post(`/api/creators/campaigns/${campaign.id}/apply`)
+      .set("X-CSRF-Token", csrfToken)
+      .send({ message: "I'd love to join" });
+
+    const mine = await agent.get("/api/creators/campaigns/applications/mine");
+    expect(mine.status).toBe(200);
+    const app = mine.body.applications[0];
+    expect(app).toMatchObject({
+      id: applied.body.application.id,
+      campaignId: campaign.id,
+      status: "PENDING",
+      message: "I'd love to join",
+      withdrawnAt: null,
+      campaign: { id: campaign.id, title: campaign.title, slug: campaign.slug, status: "ACTIVE" },
+    });
+    expect(app.createdAt).toBeTruthy();
+    expect(app.updatedAt).toBeTruthy();
+    expect("reviewedAt" in app).toBe(true);
+  });
+
+  it("never exposes the admin's internal reviewNote in the creator's own application history", async () => {
+    const { campaign, admin } = await setupActiveCampaign();
+    const { agent: creatorAgent, csrfToken: creatorCsrf } = await registerCreatorViaHttp();
+
+    const applied = await creatorAgent
+      .post(`/api/creators/campaigns/${campaign.id}/apply`)
+      .set("X-CSRF-Token", creatorCsrf)
+      .send({});
+
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    await adminAgent
+      .post(`/api/admin/campaigns/applications/${applied.body.application.id}/decision`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ decision: "ACCEPTED", reviewNote: "INTERNAL ONLY: borderline accept" });
+
+    const mine = await creatorAgent.get("/api/creators/campaigns/applications/mine");
+    expect(mine.status).toBe(200);
+    const app = mine.body.applications[0];
+    expect(app.status).toBe("ACCEPTED");
+    expect("reviewNote" in app).toBe(false);
+    expect(JSON.stringify(mine.body)).not.toContain("borderline accept");
+  });
+
+  it("never exposes reviewedByUserId in the creator's own application history", async () => {
+    const { campaign, admin } = await setupActiveCampaign();
+    const { agent: creatorAgent, csrfToken: creatorCsrf } = await registerCreatorViaHttp();
+
+    const applied = await creatorAgent
+      .post(`/api/creators/campaigns/${campaign.id}/apply`)
+      .set("X-CSRF-Token", creatorCsrf)
+      .send({});
+
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    await adminAgent
+      .post(`/api/admin/campaigns/applications/${applied.body.application.id}/decision`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ decision: "REJECTED" });
+
+    const mine = await creatorAgent.get("/api/creators/campaigns/applications/mine");
+    const app = mine.body.applications[0];
+    expect("reviewedByUserId" in app).toBe(false);
+  });
+
+  it("never returns another creator's application in this creator's own history", async () => {
+    const { campaign } = await setupActiveCampaign();
+    const { agent: creatorA, csrfToken: csrfA } = await registerCreatorViaHttp();
+    const { agent: creatorB, csrfToken: csrfB } = await registerCreatorViaHttp();
+
+    await creatorA.post(`/api/creators/campaigns/${campaign.id}/apply`).set("X-CSRF-Token", csrfA).send({});
+    await creatorB.post(`/api/creators/campaigns/${campaign.id}/apply`).set("X-CSRF-Token", csrfB).send({});
+
+    const aMine = await creatorA.get("/api/creators/campaigns/applications/mine");
+    expect(aMine.body.applications).toHaveLength(1);
+    const bMine = await creatorB.get("/api/creators/campaigns/applications/mine");
+    expect(bMine.body.applications).toHaveLength(1);
+    expect(aMine.body.applications[0].id).not.toBe(bMine.body.applications[0].id);
+  });
+
+  it("leaves the Admin-facing decision response and application list unchanged — reviewNote and reviewedByUserId still present", async () => {
+    const { campaign, admin } = await setupActiveCampaign();
+    const { agent: creatorAgent, csrfToken: creatorCsrf } = await registerCreatorViaHttp();
+    const applied = await creatorAgent
+      .post(`/api/creators/campaigns/${campaign.id}/apply`)
+      .set("X-CSRF-Token", creatorCsrf)
+      .send({});
+
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    const decision = await adminAgent
+      .post(`/api/admin/campaigns/applications/${applied.body.application.id}/decision`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ decision: "ACCEPTED", reviewNote: "Admin-visible note" });
+
+    expect(decision.body.application.reviewNote).toBe("Admin-visible note");
+    expect(decision.body.application.reviewedByUserId).toBeTruthy();
+
+    const adminList = await adminAgent.get("/api/admin/campaigns/applications/list");
+    expect(adminList.status).toBe(200);
+    const listed = adminList.body.items.find((a: { id: string }) => a.id === applied.body.application.id);
+    expect(listed.reviewNote).toBe("Admin-visible note");
+    expect(listed.reviewedByUserId).toBeTruthy();
+  });
+});
+
 describe("deliverables and submissions", () => {
   async function acceptedParticipantSetup(requiresBrandApproval = false) {
     const { campaign, admin, brand } = await setupActiveCampaign({ requiresBrandApproval });
@@ -247,6 +431,19 @@ describe("deliverables and submissions", () => {
     const res = await creatorAgent.get(`/api/creators/campaigns/${campaign.id}/deliverables`);
     expect(res.status).toBe(200);
     expect(res.body.deliverables.some((d: { id: string }) => d.id === deliverable.id)).toBe(true);
+  });
+
+  it("includes deliverable instructions in the creator-facing deliverables response", async () => {
+    const { campaign, admin, creatorAgent } = await acceptedParticipantSetup();
+    const { agent: adminAgent, csrfToken: adminCsrf } = await loginViaHttp(admin.email, admin.password);
+    const created = await adminAgent
+      .post(`/api/admin/campaigns/${campaign.id}/deliverables`)
+      .set("X-CSRF-Token", adminCsrf)
+      .send({ title: "Post a video", platform: "YOUTUBE", instructions: "Mention the discount code in the first 10 seconds." });
+
+    const res = await creatorAgent.get(`/api/creators/campaigns/${campaign.id}/deliverables`);
+    const found = res.body.deliverables.find((d: { id: string }) => d.id === created.body.deliverable.id);
+    expect(found?.instructions).toBe("Mention the discount code in the first 10 seconds.");
   });
 
   it("creator cannot see deliverables for a campaign they are not a participant of", async () => {

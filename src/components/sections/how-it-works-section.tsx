@@ -9,13 +9,13 @@ const STEPS = [
     icon: FileText,
     title: "Share your brief",
     description:
-      "Set your goal, budget, and chain. We turn it into a campaign page creators can discover and accept.",
+      "Set your goal and budget. Our team scopes it into a campaign brief creators can review and apply to.",
   },
   {
     icon: ListChecks,
     title: "Pick your lineup",
     description:
-      "Shortlist creators from the league table. Rates are listed up front, so there's nothing to haggle over.",
+      "Shortlist creators for your campaign. Rates are listed up front, so there's nothing to haggle over.",
   },
   {
     icon: ShieldCheck,
@@ -25,9 +25,9 @@ const STEPS = [
   },
   {
     icon: Wallet,
-    title: "Pay onchain",
+    title: "Track payment",
     description:
-      "Release stablecoin payments straight to creator wallets the moment deliverables are approved.",
+      "Once a deliverable is approved, payment status is recorded and tracked against the creator's wallet.",
   },
 ] as const;
 

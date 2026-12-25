@@ -2,13 +2,27 @@ import { Router } from "express";
 import { asyncHandler, HttpError } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
+import { prisma } from "../../db/prisma.js";
 import { getOwnBrandProfileIdOrThrow } from "../../utils/session-profile.js";
 import {
   brandReviewSubmissionSchema,
+  createBrandCampaignSchema,
+  createDeliverableSchema,
   listCampaignsQuerySchema,
   listSubmissionsQuerySchema,
+  updateBrandCampaignSchema,
+  updateDeliverableSchema,
 } from "./campaigns.schemas.js";
 import { getCampaignDetailOrThrow, listCampaignsForBrand } from "./campaigns.service.js";
+import {
+  createDraftCampaign,
+  listCampaignReviewHistory,
+  submitCampaignForReview,
+  updateDraftCampaign,
+  withdrawCampaignReview,
+} from "./brand-campaign-review.service.js";
+import { canBrandEditCampaign } from "./campaign-review-lifecycle.js";
+import { createDeliverable, listDeliverablesForCampaign, updateDeliverable } from "./deliverables.service.js";
 import { listParticipantsForCampaign } from "./participants.service.js";
 import { brandReviewSubmission, listSubmissionsForBrand } from "./submissions.service.js";
 import { BRAND_DECISION_ACTIONS } from "./submission-lifecycle.js";
@@ -57,12 +71,105 @@ brandCampaignsRouter.get(
   }),
 );
 
+/**
+ * Creates a brand-owned campaign draft (Phase 3 — see
+ * docs/PHASE3_BRAND_CAMPAIGN_REVIEW.md). `brandId` is always this session's
+ * own BrandProfile id — there is no way to pass one in — so a brand can
+ * never create a campaign "belonging to" another brand. The new campaign
+ * always starts `status: DRAFT` / `reviewStatus: DRAFT`: a brand can never
+ * create anything other than a draft, and can never set `requiresBrandApproval`.
+ */
+brandCampaignsRouter.post(
+  "/",
+  asyncHandler(async (req, res) => {
+    const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
+    const input = createBrandCampaignSchema.parse(req.body);
+    const campaign = await createDraftCampaign(input, brandId, req.user!.id);
+    res.status(201).json({ campaign });
+  }),
+);
+
 brandCampaignsRouter.get(
   "/:id",
   asyncHandler(async (req, res) => {
     const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
     const campaign = await assertOwnCampaign(req.params.id, brandId);
+    // Review history is only ever attached here and on the admin detail
+    // route — never on the creator-facing one. See
+    // listCampaignReviewHistory's own comment for why that boundary matters.
+    const reviews = await listCampaignReviewHistory(campaign.id);
+    res.json({ campaign, reviews });
+  }),
+);
+
+brandCampaignsRouter.patch(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
+    const input = updateBrandCampaignSchema.parse(req.body);
+    const campaign = await updateDraftCampaign(req.params.id, input, brandId, req.user!.id);
     res.json({ campaign });
+  }),
+);
+
+brandCampaignsRouter.post(
+  "/:id/submit",
+  asyncHandler(async (req, res) => {
+    const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
+    const campaign = await submitCampaignForReview(req.params.id, brandId, req.user!.id);
+    res.json({ campaign });
+  }),
+);
+
+brandCampaignsRouter.post(
+  "/:id/withdraw",
+  asyncHandler(async (req, res) => {
+    const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
+    const campaign = await withdrawCampaignReview(req.params.id, brandId, req.user!.id);
+    res.json({ campaign });
+  }),
+);
+
+brandCampaignsRouter.get(
+  "/:id/deliverables",
+  asyncHandler(async (req, res) => {
+    const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
+    await assertOwnCampaign(req.params.id, brandId);
+    const deliverables = await listDeliverablesForCampaign(req.params.id);
+    res.json({ deliverables });
+  }),
+);
+
+brandCampaignsRouter.post(
+  "/:id/deliverables",
+  asyncHandler(async (req, res) => {
+    const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
+    const campaign = await assertOwnCampaign(req.params.id, brandId);
+    if (!canBrandEditCampaign(campaign.reviewStatus)) {
+      throw new HttpError(409, "This campaign's deliverables cannot be edited in its current review state.");
+    }
+    const input = createDeliverableSchema.parse(req.body);
+    const deliverable = await createDeliverable(req.params.id, input, req.user!.id);
+    res.status(201).json({ deliverable });
+  }),
+);
+
+brandCampaignsRouter.patch(
+  "/deliverables/:deliverableId",
+  asyncHandler(async (req, res) => {
+    const brandId = await getOwnBrandProfileIdOrThrow(req.user!.id);
+    const deliverable = await prisma.campaignDeliverable.findUnique({
+      where: { id: req.params.deliverableId },
+      select: { campaignId: true },
+    });
+    if (!deliverable) throw new HttpError(404, "Deliverable not found.");
+    const campaign = await assertOwnCampaign(deliverable.campaignId, brandId);
+    if (!canBrandEditCampaign(campaign.reviewStatus)) {
+      throw new HttpError(409, "This campaign's deliverables cannot be edited in its current review state.");
+    }
+    const input = updateDeliverableSchema.parse(req.body);
+    const updated = await updateDeliverable(req.params.deliverableId, input, req.user!.id);
+    res.json({ deliverable: updated });
   }),
 );
 

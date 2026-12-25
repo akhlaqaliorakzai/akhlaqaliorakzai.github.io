@@ -24,10 +24,25 @@ export interface ReferralMade {
   referred: ReferralCounterparty;
 }
 
+export interface BrandReferralMade {
+  id: string;
+  companyName: string;
+  createdAt: string;
+}
+
 export interface OwnReferralInfo {
   referralCode: string;
   referredBy: { status: ReferralStatus; createdAt: string; referrer: ReferralCounterparty } | null;
   referralsMade: ReferralMade[];
+  /**
+   * Brands this creator is credited with referring — set only by an Admin
+   * at brand-invitation time, never by the creator. No status (unlike
+   * `referralsMade`'s CreatorReferral rows): a brand credit, once the
+   * brand accepts, is a plain fact with no revoke/active distinction
+   * modeled today. No commission/amount field exists anywhere on this —
+   * see the backend's own comment in referrals.service.ts.
+   */
+  brandReferrals: BrandReferralMade[];
 }
 
 export interface AdminReferral {
@@ -76,9 +91,19 @@ export interface AdminPayment extends Payment {
   creatorProfile: ReferralCounterparty;
 }
 
-export interface EarningsSummary {
+export interface CurrencyEarningsSummary {
+  currency: string;
   totalPaidCents: number;
   pendingCount: number;
   processingCount: number;
   failedCount: number;
 }
+
+/**
+ * Grouped strictly by currency, never combined — a creator with payments
+ * in more than one currency gets one entry per currency, each with its
+ * own independently correct paid total and status counts. There is no
+ * flat/global total anywhere in this type; mirrors
+ * backend/src/modules/payments/payments.service.ts's `getOwnEarningsSummary`.
+ */
+export type EarningsSummary = CurrencyEarningsSummary[];

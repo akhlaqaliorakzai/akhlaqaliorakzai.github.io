@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Wallet as WalletIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, Wallet as WalletIcon } from "lucide-react";
 import { PageLoader } from "@/components/shared/page-loader";
 import { EmptyState } from "@/components/shared/empty-state";
 import { creatorFinanceService } from "@/services/creator-finance.service";
@@ -9,10 +9,48 @@ import type { Wallet } from "@/types/finance";
 
 export default function CreatorWalletPage() {
   const [wallets, setWallets] = useState<Wallet[] | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
+
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    creatorFinanceService
+      .listWallets()
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setWallets(res);
+        setHasError(false);
+        hasLoadedOnceRef.current = true;
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
 
   useEffect(() => {
-    creatorFinanceService.listWallets().then(setWallets);
+    load(false);
   }, []);
+
+  if (hasError && !wallets) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load your wallets"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
   if (!wallets) return <PageLoader />;
 

@@ -1,34 +1,89 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { AlertCircle, ArrowLeft, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/empty-state";
 import { PageLoader } from "@/components/shared/page-loader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CampaignStatusBadge } from "@/features/campaign-management/components/campaign-status-badge";
+import { CampaignReviewStatusBadge } from "@/features/campaign-management/components/campaign-review-status-badge";
+import { BrandReviewControls } from "@/features/campaign-management/components/brand/brand-review-controls";
+import { BrandDeliverablesPanel } from "@/features/campaign-management/components/brand/brand-deliverables-panel";
 import { BrandParticipantsPanel } from "@/features/campaign-management/components/brand/brand-participants-panel";
 import { BrandSubmissionsPanel } from "@/features/campaign-management/components/brand/brand-submissions-panel";
 import { CAMPAIGN_PLATFORM_META } from "@/constants/campaign-platforms";
 import { APP_ROUTES } from "@/constants/app-routes";
 import { brandCampaignsService } from "@/services/brand-campaigns.service";
-import type { Campaign } from "@/types/campaign-management";
-import { formatDate } from "@/utils/format";
+import { ApiError } from "@/services/api-client";
+import type { Campaign, CampaignReview } from "@/types/campaign-management";
+import { formatCurrency, formatDate } from "@/utils/format";
 
 export default function BrandCampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [campaign, setCampaign] = useState<Campaign | null | undefined>(undefined);
+  const [campaign, setCampaign] = useState<Campaign | undefined>(undefined);
+  const [reviews, setReviews] = useState<CampaignReview[]>([]);
+  const [notFound, setNotFound] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
 
-  useEffect(() => {
+  function load(isRetry = false) {
     if (!id) return;
+    const requestId = ++requestIdRef.current;
+    if (isRetry) {
+      setIsRetrying(true);
+    } else {
+      // A fresh (non-retry) load only ever happens when `id` itself changed
+      // — clear any error state left over from whatever campaign was
+      // previously loaded, so the loading UI takes over instead of
+      // incorrectly showing the previous id's "not found"/error state.
+      setNotFound(false);
+      setHasError(false);
+    }
     brandCampaignsService
       .get(id)
-      .then((res) => setCampaign(res.campaign))
-      .catch(() => setCampaign(null));
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setCampaign(res.campaign);
+        setReviews(res.reviews);
+        setNotFound(false);
+        setHasError(false);
+      })
+      .catch((err) => {
+        if (requestId !== requestIdRef.current) return;
+        // A genuine 404 ("this campaign doesn't exist, or belongs to
+        // another brand") is a dead end, never retry-able. Any other
+        // failure (network blip, 500) is.
+        if (err instanceof ApiError && err.status === 404) setNotFound(true);
+        else setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
+
+  useEffect(() => {
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  if (campaign === undefined) return <PageLoader />;
+  if (hasError && !campaign) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load this campaign"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
-  if (campaign === null) {
+  if (notFound) {
     return (
       <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center">
         <h1 className="text-xl font-semibold">Campaign not found</h1>
@@ -38,6 +93,10 @@ export default function BrandCampaignDetailPage() {
       </div>
     );
   }
+
+  if (!campaign) return <PageLoader />;
+
+  const canEdit = campaign.reviewStatus === "DRAFT" || campaign.reviewStatus === "CHANGES_REQUESTED";
 
   return (
     <div className="flex flex-col gap-6">
@@ -49,16 +108,30 @@ export default function BrandCampaignDetailPage() {
         Back to campaigns
       </Link>
 
-      <div>
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">{campaign.title}</h1>
           <CampaignStatusBadge status={campaign.status} />
+          {campaign.reviewStatus && <CampaignReviewStatusBadge reviewStatus={campaign.reviewStatus} />}
         </div>
+        {canEdit && (
+          <Button variant="secondary" size="sm" asChild>
+            <Link to={APP_ROUTES.brand.campaignEdit(campaign.id)}>
+              <Pencil className="h-3.5 w-3.5" />
+              Edit
+            </Link>
+          </Button>
+        )}
       </div>
+
+      {campaign.reviewStatus && (
+        <BrandReviewControls campaign={campaign} reviews={reviews} onChanged={setCampaign} />
+      )}
 
       <Tabs defaultValue="overview">
         <TabsList className="flex-wrap">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="deliverables">Deliverables</TabsTrigger>
           <TabsTrigger value="participants">Creators</TabsTrigger>
           <TabsTrigger value="submissions">Submissions</TabsTrigger>
         </TabsList>
@@ -68,11 +141,15 @@ export default function BrandCampaignDetailPage() {
             <div className="flex flex-col gap-5">
               <Card className="p-5">
                 <h2 className="text-lg font-semibold">Description</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{campaign.description}</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  {campaign.description || "Not filled in yet."}
+                </p>
               </Card>
               <Card className="p-5">
                 <h2 className="text-lg font-semibold">Objective</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{campaign.objective}</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  {campaign.objective || "Not filled in yet."}
+                </p>
               </Card>
               {campaign.deliverableSummary && (
                 <Card className="p-5">
@@ -92,6 +169,19 @@ export default function BrandCampaignDetailPage() {
                 <span className="font-medium">{campaign.endDate ? formatDate(campaign.endDate) : "—"}</span>
               </div>
               <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Planned budget</span>
+                <span className="font-medium">
+                  {campaign.budgetAmount ? `${formatCurrency(campaign.budgetAmount)} ${campaign.currency}` : "—"}
+                </span>
+              </div>
+              <p className="-mt-2 text-xs text-muted-foreground">
+                Informational only — not an actual payment or balance.
+              </p>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Participant limit</span>
+                <span className="font-medium">{campaign.participantLimit ?? "Unlimited"}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Approval workflow</span>
                 <span className="font-medium">{campaign.requiresBrandApproval ? "You review content" : "Admin-managed"}</span>
               </div>
@@ -109,6 +199,10 @@ export default function BrandCampaignDetailPage() {
               )}
             </Card>
           </div>
+        </TabsContent>
+
+        <TabsContent value="deliverables" className="mt-6">
+          <BrandDeliverablesPanel campaignId={campaign.id} canEdit={canEdit} />
         </TabsContent>
 
         <TabsContent value="participants" className="mt-6">

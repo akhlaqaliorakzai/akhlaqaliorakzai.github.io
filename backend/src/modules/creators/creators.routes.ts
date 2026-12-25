@@ -23,6 +23,7 @@ import { getOwnReferralInfo, redeemReferralCode } from "../referrals/referrals.s
 import { createWalletSchema, updateWalletSchema } from "../wallets/wallets.schemas.js";
 import { createWallet, deleteWallet, listOwnWallets, updateWallet } from "../wallets/wallets.service.js";
 import { getOwnEarningsSummary, listOwnPayments } from "../payments/payments.service.js";
+import { computeOnboardingComplete } from "./onboarding.js";
 
 export const creatorsRouter = Router();
 
@@ -35,19 +36,6 @@ async function getOwnProfileIdOrThrow(userId: string): Promise<string> {
   const profile = await prisma.creatorProfile.findUnique({ where: { userId }, select: { id: true } });
   if (!profile) throw new HttpError(404, "Creator profile not found.");
   return profile.id;
-}
-
-/**
- * True only once a creator has both a country/region and at least an X
- * profile link on file — the two pieces of information email/password
- * registration already requires up front, but that a Google-first
- * registration doesn't have yet (see docs/SOCIAL_AUTH_AND_ANALYTICS.md).
- * Purely informational for the frontend to show a completion prompt; it
- * is not used anywhere as a hard gate on existing campaign features in
- * this phase, so no previously-working flow changes behavior here.
- */
-function computeOnboardingComplete(profile: { countryRegion: string | null }, socialAccounts: { platform: string }[]) {
-  return Boolean(profile.countryRegion) && socialAccounts.some((a) => a.platform === "X");
 }
 
 /**

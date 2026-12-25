@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Briefcase, Search } from "lucide-react";
+import { AlertCircle, Briefcase, Loader2, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
@@ -20,21 +21,39 @@ export function CreatorDiscoveryTab() {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PaginatedResult<Campaign> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
+  function load(isRetry: boolean) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) {
+      setIsRetrying(true);
+    } else {
+      setLoading(true);
+      setHasError(false);
+    }
     creatorCampaignsService
       .list({ search: search || undefined, platform: platform === "All" ? undefined : platform, page, pageSize: 9 })
       .then((res) => {
-        if (active) {
-          setResult(res);
-          setLoading(false);
-        }
+        if (requestId !== requestIdRef.current) return;
+        setResult(res);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+        else setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+  }
+
+  useEffect(() => {
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, platform, page]);
 
   return (
@@ -79,10 +98,28 @@ export function CreatorDiscoveryTab() {
             <Skeleton key={i} className="h-44 rounded-xl" />
           ))}
         </div>
+      ) : hasError && !result ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn't load campaigns"
+          description="Something went wrong reaching the server. Check your connection and try again."
+          actionLabel="Retry"
+          onAction={() => load(true)}
+          isActionLoading={isRetrying}
+        />
       ) : !result || result.items.length === 0 ? (
         <EmptyState icon={Briefcase} title="No campaigns match those filters" description="Check back soon, or try a different search." />
       ) : (
         <>
+          {hasError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
+              <span>Couldn't refresh campaigns. Showing the last loaded results.</span>
+              <Button variant="secondary" size="sm" onClick={() => load(true)} disabled={isRetrying}>
+                {isRetrying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Retry
+              </Button>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {result.items.map((campaign) => {
               const days = campaign.applicationDeadline ? daysUntil(campaign.applicationDeadline) : null;
@@ -98,7 +135,9 @@ export function CreatorDiscoveryTab() {
                       {campaign.budgetAmount && (
                         <span>{formatCurrency(campaign.budgetAmount)} budget</span>
                       )}
-                      {days !== null && <span>{days > 0 ? `${days}d to apply` : "Closing today"}</span>}
+                      {days !== null && (
+                        <span>{days > 0 ? `${days}d to apply` : days === 0 ? "Closing today" : "Deadline passed"}</span>
+                      )}
                     </div>
                     {campaign.targetPlatforms.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">

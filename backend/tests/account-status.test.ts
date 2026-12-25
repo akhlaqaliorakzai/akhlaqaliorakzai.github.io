@@ -242,4 +242,31 @@ describe("admin: no route exists to deactivate another admin", () => {
       .send({ isActive: false });
     expect(viaBrands.status).toBe(404);
   });
+
+  it("an admin cannot deactivate themselves through either status route", async () => {
+    // Distinct from the "another admin" case above — this posts the
+    // ACTING admin's own userId, confirming self-targeting hits the exact
+    // same 404 (neither route can resolve any admin's id at all, their own
+    // included) rather than, say, a special-cased 403/409 that would imply
+    // a self-deactivation code path exists somewhere to be blocked.
+    const admin = await createAdminDirectly();
+    const { agent, csrfToken } = await loginViaHttp(admin.email, admin.password);
+
+    const viaCreators = await agent
+      .post(`/api/admin/creators/${admin.userId}/status`)
+      .set("X-CSRF-Token", csrfToken)
+      .send({ isActive: false });
+    expect(viaCreators.status).toBe(404);
+
+    const viaBrands = await agent
+      .post(`/api/admin/brands/${admin.userId}/status`)
+      .set("X-CSRF-Token", csrfToken)
+      .send({ isActive: false });
+    expect(viaBrands.status).toBe(404);
+
+    // The admin's own account is genuinely untouched — still active, still ADMIN.
+    const me = await agent.get("/api/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body.user.role).toBe("ADMIN");
+  });
 });

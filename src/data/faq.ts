@@ -6,14 +6,14 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: "Creators",
     question: "How are creators vetted?",
     answer:
-      "Every creator profile is reviewed against audience authenticity, engagement consistency, and prior campaign conduct before being listed in the league. We check for abnormal follower growth, engagement pods, and content history relevant to the categories they're ranked in.",
+      "Our team reviews new creator profiles before they're eligible for campaigns — checking the platforms you've connected and the content history you provide. There's no automated follower or engagement-fraud detection today; review is a manual step our team performs.",
   },
   {
     id: "faq_02",
     category: "Brands",
-    question: "Which chains and tokens can I pay with?",
+    question: "How are creators paid?",
     answer:
-      "Campaigns can settle in USDC or native assets across Ethereum, Base, Arbitrum, and Solana. You choose the chain and token when you fund a campaign, and payouts route directly to each creator's connected wallet.",
+      "Creators add a self-custody wallet address to their profile. Payments are currently recorded and tracked manually by our team — there's no automated multi-chain settlement or in-app payment processing yet.",
   },
   {
     id: "faq_03",
@@ -27,7 +27,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: "Creators",
     question: "Can creators join without a brand invitation?",
     answer:
-      "Yes. Creators can apply through the Start a Campaign form or apply directly to any open project in the marketplace. Applications are reviewed by the project team, typically within two business days.",
+      "Yes. Creators register directly and don't need an invitation from a brand. Once registered, you can be shortlisted for campaigns our team sets up with brands.",
   },
   {
     id: "faq_05",
@@ -41,20 +41,13 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: "Payments",
     question: "When do creators actually get paid?",
     answer:
-      "Payouts release onchain as soon as a deliverable is approved, not on a fixed monthly cycle. You can see every pending and completed payout in the campaign tracking dashboard.",
+      "After a deliverable is approved, our team records the payment and tracks its status until it's paid. This is a manual, admin-reviewed process today, not an automatic or instant payout.",
   },
   {
     id: "faq_07",
     category: "Brands",
     question: "How does brand onboarding work?",
     answer:
-      "Submit your campaign goal, budget, and timeline through the Start a Campaign form. Our team turns it into a campaign page within two business days, and you can start shortlisting creators as soon as it's live.",
-  },
-  {
-    id: "faq_08",
-    category: "Platform",
-    question: "What happens if a campaign requirement isn't met?",
-    answer:
-      "If a deliverable doesn't meet the campaign's stated requirements, it's sent back for revision before payout. Repeated unresolved issues are reflected in a creator's reliability record, visible to brands reviewing applicants.",
+      "Submitting a campaign brief through Start a Campaign starts a conversation with our team — it doesn't create a brand account on its own. Brand Portal access is currently granted by our team through an invitation, after we've discussed your campaign.",
   },
 ];

@@ -32,7 +32,9 @@ export function CreatorDeliverableCard({ campaignId, deliverable, submission, on
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const canSubmit = !submission || submission.status === "CHANGES_REQUESTED";
+  // `submission.versions` is already ordered newest-first by the backend.
   const latestVersion = submission?.versions[0];
+  const previousVersions = submission?.versions.slice(1) ?? [];
 
   async function handleSubmit() {
     if (!platform || postUrl.trim().length === 0) return;
@@ -65,6 +67,12 @@ export function CreatorDeliverableCard({ campaignId, deliverable, submission, on
         <div>
           <p className="font-medium">{deliverable.title}</p>
           {deliverable.description && <p className="text-sm text-muted-foreground">{deliverable.description}</p>}
+          {deliverable.instructions && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              <span className="font-medium text-foreground">Instructions: </span>
+              {deliverable.instructions}
+            </p>
+          )}
           <p className="mt-0.5 text-xs text-muted-foreground">
             {deliverable.platform && `${CAMPAIGN_PLATFORM_META[deliverable.platform].label} · `}
             {deliverable.dueDate ? `Due ${formatDate(deliverable.dueDate)}` : "No due date"}
@@ -75,16 +83,42 @@ export function CreatorDeliverableCard({ campaignId, deliverable, submission, on
 
       {latestVersion && (
         <div className="flex flex-col gap-1 rounded-lg bg-surface p-3">
-          <a
-            href={latestVersion.postUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="flex w-fit items-center gap-1.5 text-sm text-accent-violet hover:underline"
-          >
-            View your submitted post
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <a
+              href={latestVersion.postUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="flex w-fit items-center gap-1.5 text-sm text-accent-violet hover:underline"
+            >
+              {previousVersions.length > 0 ? `Current (version ${latestVersion.versionNumber})` : "View your submitted post"}
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <span className="text-xs text-muted-foreground">{formatDate(latestVersion.createdAt)}</span>
+          </div>
           {latestVersion.caption && <p className="text-sm text-muted-foreground">"{latestVersion.caption}"</p>}
+        </div>
+      )}
+
+      {previousVersions.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Previous versions</p>
+          {previousVersions.map((version) => (
+            <div key={version.id} className="flex flex-col gap-1 rounded-lg bg-surface p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <a
+                  href={version.postUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex w-fit items-center gap-1.5 text-sm text-accent-violet hover:underline"
+                >
+                  Version {version.versionNumber}
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <span className="text-xs text-muted-foreground">{formatDate(version.createdAt)}</span>
+              </div>
+              {version.caption && <p className="text-sm text-muted-foreground">"{version.caption}"</p>}
+            </div>
+          ))}
         </div>
       )}
 

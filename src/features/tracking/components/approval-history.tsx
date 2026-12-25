@@ -6,7 +6,7 @@ const ACTION_META: Record<ApprovalHistoryEntry["action"], { icon: typeof CheckCi
   submitted: { icon: FileEdit, label: "Submitted", color: "text-accent-blue bg-accent-blue/15" },
   approved: { icon: CheckCircle2, label: "Approved", color: "text-emerald-600 dark:text-emerald-400 bg-success/15" },
   "revision-requested": { icon: PencilLine, label: "Revision requested", color: "text-amber-600 dark:text-amber-400 bg-warning/15" },
-  paid: { icon: Wallet, label: "Paid onchain", color: "text-accent-violet bg-accent-violet/15" },
+  paid: { icon: Wallet, label: "Paid", color: "text-accent-violet bg-accent-violet/15" },
 };
 
 function formatTimestamp(iso: string): string {

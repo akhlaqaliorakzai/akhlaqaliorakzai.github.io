@@ -1,27 +1,45 @@
 import { Container } from "@/components/shared/container";
 import { SectionWrapper } from "@/components/sections/section-wrapper";
 import { SectionHeading } from "@/components/shared/section-heading";
-import { PricingCard } from "@/features/pricing/components/pricing-card";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { HOME_SECTIONS } from "@/constants/sections";
-import { PRICING_PLANS } from "@/data/pricing";
+import { ROUTES } from "@/constants/routes";
+import { useSectionNav } from "@/hooks/use-section-nav";
 
+/**
+ * Task 46: deliberately non-committal. The client hasn't confirmed a
+ * charging model, so this never states whether a commission, management
+ * fee, or subscription applies (in either direction — not even "none
+ * today"), never presents pricing factors (creator count, deliverables,
+ * duration) as established billing rules, and never offers a calculator
+ * or package selector. It only points brands at the real, existing
+ * Campaign Inquiry workflow (/start-campaign) to discuss requirements
+ * directly.
+ */
 export function PricingSection() {
+  const navigateToTarget = useSectionNav();
+
   return (
     <SectionWrapper sectionId={HOME_SECTIONS.pricing}>
       <Container>
         <SectionHeading
           align="center"
           fullWidth
-          eyebrow="Simple pricing"
-          title="Pay for what you launch, not what you browse"
-          description="Start free to scout the league. Upgrade when you're ready to run campaigns at volume."
+          eyebrow="Campaign pricing"
+          title="Let's find the right approach for your campaign"
+          description="Every campaign starts with understanding what the brand wants to achieve. Get in touch with Creator League to discuss your campaign requirements."
         />
 
-        <div className="mt-6 grid gap-4 sm:mt-8 lg:grid-cols-3 lg:gap-5">
-          {PRICING_PLANS.map((plan) => (
-            <PricingCard key={plan.id} plan={plan} />
-          ))}
-        </div>
+        <Card className="mx-auto mt-6 flex max-w-xl flex-col items-center gap-4 p-6 text-center sm:mt-8 sm:p-8">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Submit a campaign inquiry and our team will follow up to talk through what you're
+            trying to accomplish.
+          </p>
+          <Button size="lg" onClick={() => navigateToTarget({ type: "route", path: ROUTES.startCampaign })}>
+            Discuss Your Campaign
+          </Button>
+        </Card>
       </Container>
     </SectionWrapper>
   );

@@ -12,7 +12,7 @@ export function SectionWrapper({ sectionId, children, className, ...props }: Sec
     <section
       id={sectionId}
       data-scroll-section
-      className={cn("py-10 sm:py-16 lg:py-20", className)}
+      className={cn("py-10 sm:py-14 lg:py-16", className)}
       {...props}
     >
       {children}

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -11,10 +11,47 @@ import type { CampaignParticipant } from "@/types/campaign-management";
 
 export function BrandParticipantsPanel({ campaignId }: { campaignId: string }) {
   const [participants, setParticipants] = useState<CampaignParticipant[] | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+
+  function load(isRetry = false) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    brandCampaignsService
+      .listParticipants(campaignId)
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setParticipants(res.participants);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
+  }
 
   useEffect(() => {
-    brandCampaignsService.listParticipants(campaignId).then((res) => setParticipants(res.participants));
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId]);
+
+  if (hasError && participants === null) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load participants"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => load(true)}
+        isActionLoading={isRetrying}
+      />
+    );
+  }
 
   if (participants === null) return <Skeleton className="h-24 rounded-xl" />;
 

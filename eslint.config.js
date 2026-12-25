@@ -29,4 +29,16 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // E2E Task 2 — Playwright Test fixtures, not React. Its `use(...)`
+    // fixture-teardown parameter is Playwright's own convention and isn't a
+    // React Hook, but eslint-plugin-react-hooks pattern-matches any
+    // function literally named `use` — disable react-hooks/react-refresh
+    // here specifically rather than repo-wide.
+    files: ["e2e/**/*.{ts,tsx}"],
+    rules: {
+      "react-hooks/rules-of-hooks": "off",
+      "react-refresh/only-export-components": "off",
+    },
+  },
 );

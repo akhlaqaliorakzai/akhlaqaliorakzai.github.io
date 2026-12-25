@@ -25,7 +25,7 @@ export function FaqSection() {
           align="center"
           eyebrow="Questions"
           title="Everything you were about to ask"
-          description="Can't find what you need? Reach out through the Start a Campaign form and we'll follow up directly."
+          description="Can't find what you need? The Start a Campaign form is the best starting point for brand questions."
         />
 
         <Tabs value={category} onValueChange={(value) => setCategory(value as FaqCategory | "All")} className="mt-6 flex flex-col items-center gap-6 sm:mt-8">

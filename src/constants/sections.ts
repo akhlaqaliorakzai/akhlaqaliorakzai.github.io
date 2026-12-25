@@ -1,7 +1,8 @@
 export const HOME_SECTIONS = {
   hero: "home",
-  featuredProjects: "featured-projects",
-  creatorLeaderboard: "creator-leaderboard",
+  projects: "projects",
+  brands: "brands",
+  creators: "creators",
   howItWorks: "how-it-works",
   campaignPerformance: "campaign-performance",
   benefits: "benefits",
@@ -15,8 +16,9 @@ export type HomeSectionId = (typeof HOME_SECTIONS)[keyof typeof HOME_SECTIONS];
 /** Document order, used for scroll-spy tie-breaking. */
 export const HOME_SECTION_ORDER: HomeSectionId[] = [
   HOME_SECTIONS.hero,
-  HOME_SECTIONS.featuredProjects,
-  HOME_SECTIONS.creatorLeaderboard,
+  HOME_SECTIONS.projects,
+  HOME_SECTIONS.brands,
+  HOME_SECTIONS.creators,
   HOME_SECTIONS.howItWorks,
   HOME_SECTIONS.campaignPerformance,
   HOME_SECTIONS.benefits,

@@ -14,8 +14,14 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Home", target: { type: "home-top" } },
-  { label: "Projects", target: { type: "route", path: ROUTES.projects } },
-  { label: "Creators", target: { type: "route", path: ROUTES.creators } },
+  {
+    label: "Creators",
+    target: { type: "section", sectionId: HOME_SECTIONS.creators },
+  },
+  {
+    label: "Brands",
+    target: { type: "section", sectionId: HOME_SECTIONS.brands },
+  },
   {
     label: "How It Works",
     target: { type: "section", sectionId: HOME_SECTIONS.howItWorks },

@@ -16,6 +16,11 @@ import { adminSocialMetricsRouter } from "./modules/social/admin-social-metrics.
 import { adminReferralsRouter } from "./modules/referrals/admin-referrals.routes.js";
 import { adminWalletsRouter } from "./modules/wallets/admin-wallets.routes.js";
 import { adminPaymentsRouter } from "./modules/payments/admin-payments.routes.js";
+import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { adminBillingRouter } from "./modules/billing/admin-billing.routes.js";
+import { brandBillingRouter } from "./modules/billing/brand-billing.routes.js";
+import { campaignInquiriesRouter } from "./modules/campaign-inquiries/campaign-inquiries.routes.js";
+import { adminCampaignInquiriesRouter } from "./modules/campaign-inquiries/admin-campaign-inquiries.routes.js";
 
 export function createApp() {
   const app = express();
@@ -49,6 +54,11 @@ export function createApp() {
   app.use("/api/admin/referrals", adminReferralsRouter);
   app.use("/api/admin/wallets", adminWalletsRouter);
   app.use("/api/admin/payments", adminPaymentsRouter);
+  app.use("/api/admin/billing", adminBillingRouter);
+  app.use("/api/brands/billing", brandBillingRouter);
+  app.use("/api/notifications", notificationsRouter);
+  app.use("/api/campaign-inquiries", campaignInquiriesRouter);
+  app.use("/api/admin/campaign-inquiries", adminCampaignInquiriesRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found." });

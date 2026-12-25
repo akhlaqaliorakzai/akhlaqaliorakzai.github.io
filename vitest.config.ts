@@ -11,7 +11,10 @@ export default mergeConfig(
       // config, env, and database — it must never be picked up by this
       // (frontend) test run, or the two suites race against the same
       // backend test database and fail unpredictably.
-      exclude: ["**/node_modules/**", "backend/**"],
+      // `e2e/` holds Playwright Test specs (E2E Task 2) — they use
+      // `test.describe` from @playwright/test, not Vitest, and must only
+      // ever run via `playwright test`, never picked up here.
+      exclude: ["**/node_modules/**", "backend/**", "e2e/**"],
     },
   }),
 );

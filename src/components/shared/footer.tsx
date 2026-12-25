@@ -3,6 +3,7 @@ import { BrandMark } from "@/components/shared/brand-mark";
 import { ROUTES } from "@/constants/routes";
 import { HOME_SECTIONS } from "@/constants/sections";
 import { useSectionNav } from "@/hooks/use-section-nav";
+import { NavAction } from "@/components/navigation/nav-action";
 import type { NavTarget } from "@/constants/navigation";
 
 interface FooterLink {
@@ -11,8 +12,6 @@ interface FooterLink {
 }
 
 const PRODUCT_LINKS: FooterLink[] = [
-  { label: "Projects", target: { type: "route", path: ROUTES.projects } },
-  { label: "Creators", target: { type: "route", path: ROUTES.creators } },
   { label: "Tracking", target: { type: "route", path: ROUTES.tracking } },
   { label: "Pricing", target: { type: "section", sectionId: HOME_SECTIONS.pricing } },
 ];
@@ -24,7 +23,6 @@ const COMPANY_LINKS: FooterLink[] = [
 ];
 
 function FooterColumn({ title, links }: { title: string; links: FooterLink[] }) {
-  const navigateToTarget = useSectionNav();
   return (
     <div className="flex flex-col gap-3">
       <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -33,13 +31,12 @@ function FooterColumn({ title, links }: { title: string; links: FooterLink[] }) 
       <ul className="flex flex-col gap-2.5">
         {links.map((link) => (
           <li key={link.label}>
-            <button
-              type="button"
-              onClick={() => navigateToTarget(link.target)}
+            <NavAction
+              target={link.target}
               className="cursor-pointer text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               {link.label}
-            </button>
+            </NavAction>
           </li>
         ))}
       </ul>
@@ -62,7 +59,7 @@ export function Footer() {
             <BrandMark />
           </button>
           <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-            The workspace brands and creators use to go from brief to onchain payout, without the
+            The workspace brands and creators use to go from brief to payment status, without the
             spreadsheets, DMs, and wallet screenshots.
           </p>
         </div>

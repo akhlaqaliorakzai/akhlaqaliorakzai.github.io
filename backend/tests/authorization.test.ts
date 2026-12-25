@@ -100,6 +100,35 @@ describe("brand role boundaries", () => {
     const me = await agent.get("/api/auth/me");
     expect(me.body.user.role).toBe("BRAND");
   });
+
+  it("persists a profile update and reflects it on the next read (Phase 1 frontend now depends on this round-trip)", async () => {
+    const brand = await createBrandDirectly();
+    const { agent, csrfToken } = await loginViaHttp(brand.email, brand.password);
+
+    const patch = await agent
+      .patch("/api/brands/me")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ companyName: "Renamed Co", contactName: "New Contact", websiteUrl: "https://renamed.example.com" });
+    expect(patch.status).toBe(200);
+    expect(patch.body.profile.companyName).toBe("Renamed Co");
+
+    const read = await agent.get("/api/brands/me");
+    expect(read.status).toBe(200);
+    expect(read.body.profile.companyName).toBe("Renamed Co");
+    expect(read.body.profile.contactName).toBe("New Contact");
+    expect(read.body.profile.websiteUrl).toBe("https://renamed.example.com");
+  });
+
+  it("rejects an invalid websiteUrl on the profile update endpoint", async () => {
+    const brand = await createBrandDirectly();
+    const { agent, csrfToken } = await loginViaHttp(brand.email, brand.password);
+
+    const res = await agent
+      .patch("/api/brands/me")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ websiteUrl: "not-a-url" });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("creator-to-creator isolation", () => {
@@ -144,5 +173,19 @@ describe("admin role", () => {
 
     expect(creator.status).toBe(403);
     expect(brand.status).toBe(403);
+  });
+
+  it("cannot escalate or change its own role via its one self-service account endpoint (change-password) — mirrors the creator/brand role-escalation tests above, using the only account-update endpoint an admin actually has", async () => {
+    const admin = await createAdminDirectly();
+    const { agent, csrfToken } = await loginViaHttp(admin.email, admin.password);
+
+    const res = await agent
+      .post("/api/auth/change-password")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ currentPassword: admin.password, newPassword: "NewSup3rSecret!2", role: "CREATOR" });
+    expect(res.status).toBe(200);
+
+    const me = await agent.get("/api/auth/me");
+    expect(me.body.user.role).toBe("ADMIN");
   });
 });

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, ExternalLink, FileCheck2, Loader2, RotateCcw, Send, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, ExternalLink, FileCheck2, Loader2, RotateCcw, Send, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,11 +20,44 @@ export function AdminSubmissionsPanel({ campaignId }: AdminSubmissionsPanelProps
   const [submissions, setSubmissions] = useState<Submission[] | null>(null);
   const [comments, setComments] = useState<Record<string, string>>({});
   const [actingId, setActingId] = useState<string | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
 
-  function refresh() {
+  function refresh(isRetry = false) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
     adminCampaignsService
       .listSubmissions({ campaignId, pageSize: 50 })
-      .then((res) => setSubmissions(res.items));
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setSubmissions(res.items);
+        setHasError(false);
+        hasLoadedOnceRef.current = true;
+      })
+      .catch((err) => {
+        if (requestId !== requestIdRef.current) return;
+        // A failed refresh after an already-successful load (e.g. right
+        // after a review action) must not replace the visible list with a
+        // persistent error — the action itself already succeeded
+        // independently (its own success toast already fired), so this
+        // just means the list may be stale. Keep the original toast-only
+        // behavior for that case, and never clear `submissions` —
+        // whatever was already on screen stays in place. Only a failure
+        // before any successful load gets the persistent, retryable error
+        // state.
+        if (hasLoadedOnceRef.current) {
+          const message = err instanceof ApiError ? err.message : "Something went wrong.";
+          toast.error("Couldn't load submissions", { description: message });
+        } else {
+          setHasError(true);
+        }
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
   }
 
   useEffect(refresh, [campaignId]);
@@ -41,6 +74,19 @@ export function AdminSubmissionsPanel({ campaignId }: AdminSubmissionsPanelProps
     } finally {
       setActingId(null);
     }
+  }
+
+  if (hasError && submissions === null) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load submissions"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => refresh(true)}
+        isActionLoading={isRetrying}
+      />
+    );
   }
 
   if (submissions === null) {

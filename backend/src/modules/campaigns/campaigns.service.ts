@@ -6,7 +6,7 @@ import { writeAuditLog } from "../../utils/audit.js";
 import { isValidCampaignTransition } from "./campaign-lifecycle.js";
 import type { CreateCampaignInput, ListCampaignsQuery, UpdateCampaignInput } from "./campaigns.schemas.js";
 
-async function generateUniqueSlug(title: string): Promise<string> {
+export async function generateUniqueSlug(title: string): Promise<string> {
   const base = slugify(title) || "campaign";
   let candidate = base;
   let suffix = 1;
@@ -110,6 +110,17 @@ export async function changeCampaignStatus(
     throw new HttpError(409, `Cannot move a campaign from ${current.status} to ${nextStatus}.`);
   }
 
+  // `reviewStatus` is null for every admin-created campaign (never part of
+  // the Phase 3 brand-review workflow at all) — those keep their existing,
+  // unrestricted activation behavior. A brand-authored campaign (non-null
+  // reviewStatus) must have passed Admin review before it's allowed to
+  // become ACTIVE; PENDING_REVIEW, REJECTED, CHANGES_REQUESTED, and DRAFT
+  // reviews all block it, exactly like an invalid CampaignStatus transition
+  // — this never touches reviewStatus itself, only gates the one transition.
+  if (nextStatus === "ACTIVE" && current.reviewStatus !== null && current.reviewStatus !== "APPROVED") {
+    throw new HttpError(409, "This campaign's review has not been approved, so it cannot be activated.");
+  }
+
   const campaign = await prisma.campaign.update({
     where: { id },
     data: { status: nextStatus },
@@ -124,6 +135,36 @@ export async function changeCampaignStatus(
   });
 
   return campaign;
+}
+
+/**
+ * The one shared "can this creator currently apply?" predicate — a Prisma
+ * `where` filter (a database-level predicate, not a per-row JS boolean
+ * check), so it composes correctly with both `count()` and paginated
+ * `findMany()` without breaking totals. Used consistently by the Creator
+ * Dashboard's available-campaign count and the Discovery list/count — the
+ * one place either should ever decide this.
+ *
+ * Excludes a campaign if: it isn't ACTIVE; its application deadline has
+ * already passed; this creator has any application row at all for it,
+ * regardless of that application's status (PENDING/ACCEPTED/REJECTED/
+ * WITHDRAWN all count — reapplying isn't supported, see
+ * CampaignApplication's own schema comment); or this creator is already an
+ * ACTIVE participant (checked independently of the application check,
+ * since `CampaignParticipant.applicationId` is nullable — an admin can
+ * assign a participant directly with no CampaignApplication row at all).
+ *
+ * Deliberately does not touch My Applications / My Campaigns — those are
+ * historical views (`listApplicationsForCreator`, `listParticipationsForCreator`)
+ * and must keep showing withdrawn/rejected/removed history unfiltered.
+ */
+export function isCampaignAppliableByCreator(creatorProfileId: string): Prisma.CampaignWhereInput {
+  return {
+    status: "ACTIVE",
+    OR: [{ applicationDeadline: null }, { applicationDeadline: { gte: new Date() } }],
+    applications: { none: { creatorProfileId } },
+    participants: { none: { creatorProfileId, status: "ACTIVE" } },
+  };
 }
 
 function buildSearchFilter(search: string | undefined): Prisma.CampaignWhereInput {
@@ -157,6 +198,7 @@ export async function listCampaignsForAdmin(query: ListCampaignsQuery) {
   const where: Prisma.CampaignWhereInput = {
     ...buildSearchFilter(query.search),
     ...(query.status ? { status: query.status } : {}),
+    ...(query.reviewStatus ? { reviewStatus: query.reviewStatus } : {}),
     ...(query.brandId ? { brandId: query.brandId } : {}),
     ...(query.platform ? { targetPlatforms: { has: query.platform } } : {}),
   };
@@ -181,11 +223,18 @@ export async function listCampaignsForAdmin(query: ListCampaignsQuery) {
  * reason to surface them in search either). Never includes brand contact
  * details — only the public-safe `companyName`.
  */
-export async function listCampaignsForCreator(query: ListCampaignsQuery) {
+export async function listCampaignsForCreator(query: ListCampaignsQuery, creatorProfileId: string) {
+  // Combined via `AND`, not object-spread — `isCampaignAppliableByCreator`
+  // and `buildSearchFilter` can each independently carry their own
+  // top-level `OR`, and spreading both into one object would let the
+  // second silently replace the first's `OR` key instead of combining
+  // with it.
   const where: Prisma.CampaignWhereInput = {
-    status: "ACTIVE",
-    ...buildSearchFilter(query.search),
-    ...(query.platform ? { targetPlatforms: { has: query.platform } } : {}),
+    AND: [
+      isCampaignAppliableByCreator(creatorProfileId),
+      buildSearchFilter(query.search),
+      ...(query.platform ? [{ targetPlatforms: { has: query.platform } }] : []),
+    ],
   };
 
   const [items, total] = await prisma.$transaction([
@@ -229,6 +278,7 @@ export async function listCampaignsForBrand(brandId: string, query: ListCampaign
     brandId,
     ...buildSearchFilter(query.search),
     ...(query.status ? { status: query.status } : {}),
+    ...(query.reviewStatus ? { reviewStatus: query.reviewStatus } : {}),
   };
 
   const [items, total] = await prisma.$transaction([

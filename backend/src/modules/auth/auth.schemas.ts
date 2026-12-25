@@ -37,12 +37,31 @@ export type RegisterCreatorInput = z.infer<typeof registerCreatorSchema>;
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
   password: z.string().min(1, "Enter your password"),
+  /** "Remember me" — see applyRememberMe() in middleware/session.ts. */
+  rememberMe: z.boolean().optional().default(false),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const googleSignInSchema = z.object({
   idToken: z.string().min(10, "Missing Google ID token"),
+  rememberMe: z.boolean().optional().default(false),
 });
 
 export type GoogleSignInInput = z.infer<typeof googleSignInSchema>;
+
+/**
+ * `currentPassword` is optional at the schema level because it's only
+ * actually required for an account that already has one — a Google-only
+ * account (`User.passwordHash === null`) is *setting* a password for the
+ * first time, not changing one, and has nothing to verify against. The
+ * service layer (`changePassword` in auth.service.ts) enforces the
+ * current-password check conditionally based on the real DB row; this
+ * schema only validates shape.
+ */
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).optional(),
+  newPassword: passwordSchema,
+});
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

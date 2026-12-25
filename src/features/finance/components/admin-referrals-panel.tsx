@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Share2, XCircle } from "lucide-react";
+import { AlertCircle, Loader2, Share2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,15 +17,44 @@ import { formatDate } from "@/utils/format";
 export function AdminReferralsPanel() {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<Awaited<ReturnType<typeof adminFinanceService.listReferrals>> | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const requestIdRef = useRef(0);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [revokeTarget, setRevokeTarget] = useState<AdminReferral | null>(null);
   const [isActing, setIsActing] = useState(false);
 
-  function refresh() {
-    adminFinanceService.listReferrals({ page, pageSize: 20 }).then(setResult);
+  function refresh(isRetry = false) {
+    const requestId = ++requestIdRef.current;
+    if (isRetry) setIsRetrying(true);
+    adminFinanceService
+      .listReferrals({ page, pageSize: 20 })
+      .then((res) => {
+        if (requestId !== requestIdRef.current) return;
+        setResult(res);
+        setHasError(false);
+      })
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return;
+        // Deliberately does not clear `result` — a failed refresh (whether
+        // the initial load, a page change, or a post-revoke reload) leaves
+        // whatever was already on screen in place rather than wiping it.
+        // Only a failure before any successful load gets the persistent,
+        // full-panel error state below; once a page has loaded once, a
+        // later failure instead surfaces as the inline "couldn't refresh"
+        // banner so the admin can see and retry without losing their place.
+        setHasError(true);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        if (isRetry) setIsRetrying(false);
+      });
   }
 
-  useEffect(refresh, [page]);
+  useEffect(() => {
+    refresh(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   async function handleRevoke() {
     if (!revokeTarget) return;
@@ -41,6 +70,19 @@ export function AdminReferralsPanel() {
     } finally {
       setIsActing(false);
     }
+  }
+
+  if (hasError && result === null) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load referrals"
+        description="Something went wrong reaching the server. Check your connection and try again."
+        actionLabel="Retry"
+        onAction={() => refresh(true)}
+        isActionLoading={isRetrying}
+      />
+    );
   }
 
   if (result === null) {
@@ -64,6 +106,15 @@ export function AdminReferralsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
+      {hasError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
+          <span>Couldn't refresh referrals. Showing the last loaded results.</span>
+          <Button variant="secondary" size="sm" onClick={() => refresh(true)} disabled={isRetrying}>
+            {isRetrying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Retry
+          </Button>
+        </div>
+      )}
       <div className="flex flex-col gap-3">
         {result.items.map((referral) => (
           <Card key={referral.id} className="flex flex-col gap-3 p-4">

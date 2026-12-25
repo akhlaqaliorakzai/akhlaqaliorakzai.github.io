@@ -227,6 +227,34 @@
   }
 }
 
+/* Respects the OS-level "reduce motion" preference, centrally, for the
+   whole app. Decorative animations (modal/popover entrance, the hero's
+   floating blobs) are disabled outright and hover/theme-toggle
+   transitions collapse to effectively instant; `html`'s smooth-scroll
+   above reverts to an immediate jump. Deliberately does NOT touch
+   `animate-spin`/`animate-pulse` (Tailwind's built-ins, used for loading
+   spinners and skeleton states throughout the app) — those convey real,
+   ongoing state, not decoration, so they keep running regardless of this
+   preference. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+
+  .animate-fade-in,
+  .animate-fade-up,
+  .animate-float,
+  .animate-glow-pulse {
+    animation: none !important;
+  }
+}
+
 @layer utilities {
   .text-gradient {
     @apply bg-clip-text text-transparent;
@@ -258,5 +286,27 @@
   .no-scrollbar {
     scrollbar-width: none;
     -ms-overflow-style: none;
+  }
+
+  /* Narrow, theme-colored scrollbar for independently-scrolling regions
+     (portal sidebar nav, main content area) — visible only while actually
+     scrollable (native `overflow: auto` behavior), not a fake always-on bar. */
+  .thin-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .thin-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .thin-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .thin-scrollbar::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+    border-radius: 9999px;
+  }
+  .thin-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted-foreground);
   }
 }

@@ -1,116 +1,95 @@
-import { useEffect, useState } from "react";
-import { MousePointerClick, PiggyBank, TrendingUp, Users, Wallet, WalletCards } from "lucide-react";
+import { CheckCircle2, LogIn, ShieldCheck, Youtube } from "lucide-react";
 import { Container } from "@/components/shared/container";
-import { PageLoader } from "@/components/shared/page-loader";
 import { Card } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApprovalHistory } from "@/features/tracking/components/approval-history";
-import { CreatorPerformanceTable } from "@/features/tracking/components/creator-performance-table";
-import { PerformanceAreaChart } from "@/features/tracking/components/performance-area-chart";
-import { StatTile } from "@/features/tracking/components/stat-tile";
-import { trackingService } from "@/services/tracking.service";
-import type { CampaignOverview, PerformanceDataPoint } from "@/types";
-import { formatCompactNumber, formatCurrency } from "@/utils/format";
+import { Button } from "@/components/ui/button";
+import { ROUTES } from "@/constants/routes";
+import { useSectionNav } from "@/hooks/use-section-nav";
+import { useDocumentMeta } from "@/hooks/use-document-meta";
 
-type Metric = keyof Omit<PerformanceDataPoint, "date">;
+const WHAT_CREATORS_SEE = [
+  "Real YouTube subscriber and video counts, synced directly from YouTube's API.",
+  "Self-reported stats for other platforms, reviewed by our team before they count toward your profile.",
+  "Your own campaign application, submission, and payment-status history.",
+];
 
-const METRIC_TABS: { value: Metric; label: string }[] = [
-  { value: "impressions", label: "Impressions" },
-  { value: "clicks", label: "Clicks" },
-  { value: "walletActions", label: "Wallet actions" },
+const WHAT_BRANDS_SEE = [
+  "Every deliverable a creator submits, with its full approval and revision history.",
+  "Payment status for each creator on the campaign, as it's recorded by our team.",
+  "Applications from creators interested in the campaign.",
 ];
 
 export default function TrackingPage() {
-  const [overview, setOverview] = useState<CampaignOverview | null>(null);
-  const [metric, setMetric] = useState<Metric>("impressions");
-
-  useEffect(() => {
-    let active = true;
-    trackingService.getOverview().then((data) => {
-      if (active) setOverview(data);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (!overview) return <PageLoader />;
+  const navigateToTarget = useSectionNav();
+  useDocumentMeta({
+    title: "Campaign Tracking — Creator League",
+    description:
+      "How campaign tracking works on Creator League: a clear, on-record approval and payment-status history for the brand and creator on each campaign, once signed in. There's no public, campaign-wide live dashboard today.",
+    canonicalPath: "/tracking",
+    openGraph: true,
+  });
 
   return (
     <div className="py-14 sm:py-20">
-      <Container>
-        <div className="max-w-2xl">
+      <Container className="max-w-3xl">
+        <div>
           <span className="text-xs font-medium uppercase tracking-wider text-accent-violet">
             Campaign tracking
           </span>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-            {overview.projectName}
+            What campaign tracking actually covers
           </h1>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            Impressions, clicks, and wallet actions across every creator currently running a
-            deliverable — updated as approvals move through the workspace.
+            There's no public, campaign-wide live dashboard today — and we'd rather tell you that
+            plainly than show you numbers that aren't real. Tracking inside Creator League means a
+            clear, on-record approval and payment-status history, visible to the brand and creator
+            on each campaign once you're signed in.
           </p>
         </div>
 
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatTile icon={TrendingUp} label="Impressions" value={formatCompactNumber(overview.impressions)} />
-          <StatTile icon={MousePointerClick} label="Clicks" value={formatCompactNumber(overview.clicks)} />
-          <StatTile icon={Wallet} label="Wallet actions" value={formatCompactNumber(overview.walletActions)} />
-          <StatTile icon={Users} label="Active creators" value={String(overview.activeCreators)} />
-        </div>
-
-        <Card className="mt-6 p-6">
-          <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-            <PiggyBank className="h-4 w-4" />
-            Campaign budget
-          </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-lg font-semibold">
-              {formatCurrency(overview.spent)}{" "}
-              <span className="text-sm font-normal text-muted-foreground">
-                of {formatCurrency(overview.budget)} spent
-              </span>
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {Math.round((overview.spent / overview.budget) * 100)}%
-            </span>
-          </div>
-          <Progress value={overview.spent} max={overview.budget} className="mt-3" />
-        </Card>
-
-        <Card className="mt-6 p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-lg font-semibold">Performance over time</h2>
-            <Tabs value={metric} onValueChange={(v) => setMetric(v as Metric)}>
-              <TabsList>
-                {METRIC_TABS.map((tab) => (
-                  <TabsTrigger key={tab.value} value={tab.value}>
-                    {tab.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          </div>
-          <div className="mt-4">
-            <PerformanceAreaChart data={overview.timeline} metric={metric} height={300} />
-          </div>
-        </Card>
-
-        <div className="mt-10 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-          <Card className="p-6">
-            <div className="mb-4 flex items-center gap-2.5">
-              <WalletCards className="h-4 w-4 text-muted-foreground" />
-              <h2 className="text-lg font-semibold">Creator ranking &amp; deliverables</h2>
+        <div className="mt-10 grid gap-5 sm:grid-cols-2">
+          <Card className="flex flex-col gap-4 p-6">
+            <div className="flex items-center gap-2.5">
+              <Youtube className="h-4 w-4 text-accent-violet" />
+              <h2 className="text-lg font-semibold">What creators see</h2>
             </div>
-            <CreatorPerformanceTable rows={overview.creatorPerformance} />
+            <ul className="flex flex-col gap-3">
+              {WHAT_CREATORS_SEE.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-sm leading-relaxed text-muted-foreground">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent-violet" />
+                  {item}
+                </li>
+              ))}
+            </ul>
           </Card>
 
-          <Card className="p-6">
-            <h2 className="mb-5 text-lg font-semibold">Approval history</h2>
-            <ApprovalHistory entries={overview.approvalHistory} />
+          <Card className="flex flex-col gap-4 p-6">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="h-4 w-4 text-accent-violet" />
+              <h2 className="text-lg font-semibold">What brands see</h2>
+            </div>
+            <ul className="flex flex-col gap-3">
+              {WHAT_BRANDS_SEE.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-sm leading-relaxed text-muted-foreground">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent-violet" />
+                  {item}
+                </li>
+              ))}
+            </ul>
           </Card>
         </div>
+
+        <Card className="mt-6 flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:justify-between sm:text-left">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            All of this lives inside the signed-in Creator and Brand portals — sign in or register
+            to see it for your own campaigns.
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button variant="secondary" onClick={() => navigateToTarget({ type: "route", path: ROUTES.login })}>
+              <LogIn className="h-4 w-4" />
+              Sign in
+            </Button>
+          </div>
+        </Card>
       </Container>
     </div>
   );

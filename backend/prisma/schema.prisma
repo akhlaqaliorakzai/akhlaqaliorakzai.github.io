@@ -114,13 +114,37 @@ enum AuditAction {
   SOCIAL_METRIC_API_SYNCED
   USER_DEACTIVATED
   USER_REACTIVATED
+  PASSWORD_CHANGED
+  CAMPAIGN_SUBMITTED_FOR_REVIEW
+  CAMPAIGN_REVIEW_WITHDRAWN
+  CAMPAIGN_REVIEWED
+  INVOICE_CREATED
+  INVOICE_ISSUED
+  INVOICE_UPDATED
+  INVOICE_VOIDED
+  PAYMENT_SUBMISSION_CREATED
+  PAYMENT_SUBMISSION_REVIEWED
+  PAYMENT_VERIFIED
+  PAYMENT_REJECTED
+  BANK_INSTRUCTIONS_UPDATED
+  CAMPAIGN_INQUIRY_SUBMITTED
+  CAMPAIGN_INQUIRY_STATUS_CHANGED
 }
 
-/// Campaigns are admin-created and admin-operated (Creator League's internal
-/// team runs campaigns — confirmed client requirement, see
-/// docs/PRODUCT_REQUIREMENTS.md §C). Brands monitor their own campaigns and
-/// participate in the agreed approval step; they never create or edit a
-/// Campaign row directly.
+/// Campaigns are admin-operated (Creator League's internal team runs
+/// campaigns — confirmed client requirement, see
+/// docs/PRODUCT_REQUIREMENTS.md §C): only Admin can move a campaign through
+/// this status enum, and only Admin can ever set ACTIVE — that is the one
+/// "finalize and activate" action, unchanged since Phase 2.
+///
+/// Phase 3 added a second, independent axis (`Campaign.reviewStatus`, see
+/// `CampaignReviewStatus` below) so a Brand can now create and submit a
+/// campaign of their own for Admin review. A brand-authored campaign still
+/// starts and stays in `CampaignStatus.DRAFT` for as long as it is in their
+/// hands or in Admin's review queue — Admin approving the *review* does not
+/// activate it; Admin still separately calls the same status-transition
+/// endpoint used for admin-created campaigns to actually go live. Brands
+/// never call that endpoint and never set any `CampaignStatus` directly.
 enum CampaignStatus {
   DRAFT
   ACTIVE
@@ -136,17 +160,33 @@ enum CampaignApplicationStatus {
   WITHDRAWN
 }
 
+/// ACTIVE is the default status for every newly created participant
+/// (whether created via application acceptance or a direct admin assign).
+/// REMOVED is assigned only when an Admin removes a participant
+/// (see removeParticipant in participants.service.ts) — the row is kept,
+/// never deleted, so history survives. COMPLETED is reserved for a future
+/// participant-completion lifecycle and is NOT currently assigned by any
+/// code path — no deliverable approval, campaign-status change, or deadline
+/// ever sets it today. Implementing it requires first deciding (a) whether
+/// completion requires every deliverable to be APPROVED or can tolerate a
+/// REJECTED one, and (b) whether/how completion is re-evaluated if a
+/// campaign's deliverable set changes after a participant has already
+/// joined (CampaignDeliverable rows can be added post-join today).
 enum ParticipantStatus {
   ACTIVE
   REMOVED
   COMPLETED
 }
 
-/// SUBMITTED → ADMIN_REVIEW happens automatically (admin always reviews
-/// first). From ADMIN_REVIEW, an admin either decides directly (APPROVED /
-/// REJECTED / CHANGES_REQUESTED) or — only if the campaign requires brand
-/// approval — forwards to BRAND_REVIEW, where only a user on that
-/// campaign's own brand may act.
+/// SUBMITTED is the persisted state awaiting Admin review — Admin acts
+/// directly on it (APPROVED / REJECTED / CHANGES_REQUESTED), or forwards to
+/// BRAND_REVIEW only if the campaign requires brand approval, where only a
+/// user on that campaign's own brand may act. Creator resubmissions
+/// (CHANGES_REQUESTED -> new version) always return to SUBMITTED, re-
+/// entering the Admin queue regardless of who last requested changes.
+/// ADMIN_REVIEW is retained in this enum but is currently unused — no
+/// backend code path ever writes it. See submission-lifecycle.ts for the
+/// authoritative transition rules.
 enum SubmissionStatus {
   SUBMITTED
   ADMIN_REVIEW
@@ -166,6 +206,30 @@ enum ReviewDecision {
   APPROVED
   REJECTED
   CHANGES_REQUESTED
+}
+
+/// Phase 3 — see docs/PHASE3_BRAND_CAMPAIGN_REVIEW.md. Nullable on
+/// `Campaign.reviewStatus`; NULL means "not part of this workflow" (every
+/// campaign created directly by Admin, before or after this phase, stays
+/// NULL forever — zero risk to existing rows). Only set on a campaign a
+/// Brand created themselves.
+///
+///   DRAFT              → (brand submits)            PENDING_REVIEW
+///   PENDING_REVIEW      → (brand withdraws)           DRAFT
+///                        → (admin decides)            APPROVED | REJECTED | CHANGES_REQUESTED
+///   CHANGES_REQUESTED   → (brand edits, resubmits)    PENDING_REVIEW
+///   APPROVED, REJECTED  → terminal in this phase — Admin retains sole
+///                        control of actually activating a campaign via the
+///                        existing, unchanged `CampaignStatus` transition
+///                        endpoint; no "reopen" flow was asked for or added
+///                        (mirrors the same terminal-state decision already
+///                        made for `SubmissionStatus` APPROVED/REJECTED).
+enum CampaignReviewStatus {
+  DRAFT
+  PENDING_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
 }
 
 /// Phase 4 — see docs/PHASE4_REFERRALS_EARNINGS_WALLETS.md for the full
@@ -247,10 +311,29 @@ model User {
   applicationsReviewed  CampaignApplication[]   @relation("ApplicationsReviewed")
   participantsAssigned  CampaignParticipant[]   @relation("ParticipantsAssigned")
   submissionReviews     SubmissionReview[]      @relation("SubmissionReviewer")
+  campaignReviews       CampaignReview[]         @relation("CampaignReviewer")
+  notifications         Notification[]
   socialMetricReviews   SocialMetricSubmission[] @relation("SocialMetricReviewer")
   referralsRevoked      CreatorReferral[]        @relation("ReferralsRevoked")
   paymentsCreated       Payment[]                @relation("PaymentsCreated")
   paymentsStatusUpdated Payment[]                @relation("PaymentsStatusUpdated")
+
+  /// Phase 8 — Brand Billing & Payments (incoming, Brand→platform). Kept
+  /// entirely separate from the `Payment`/outgoing-creator-payout relations
+  /// above — see docs/PHASE8_BRAND_BILLING.md for why the two flows are
+  /// deliberately never mixed.
+  invoicesCreated             Invoice[]            @relation("InvoicesCreated")
+  paymentSubmissionsSubmitted PaymentSubmission[]  @relation("PaymentSubmissionsSubmitted")
+  paymentSubmissionsReviewed  PaymentSubmission[]  @relation("PaymentSubmissionsReviewed")
+  incomingPaymentsVerified    IncomingPayment[]    @relation("IncomingPaymentsVerified")
+  filesUploaded               UploadedFile[]
+  bankInstructionsUpdated     BankInstructions[]
+
+  /// Public campaign inquiries this Admin has reviewed (set/changed via the
+  /// single status endpoint) — never the submitter, since a CampaignInquiry
+  /// has no relation to the visitor who submitted it at all (see
+  /// CampaignInquiry below for why).
+  campaignInquiriesReviewed CampaignInquiry[] @relation("CampaignInquiriesReviewed")
 
   @@index([role])
 }
@@ -413,6 +496,7 @@ model BrandProfile {
   updatedAt   DateTime @updatedAt
 
   campaigns   Campaign[]
+  invoices    Invoice[]
 
   @@index([referredByCreatorId])
 }
@@ -458,6 +542,50 @@ model AuditLog {
   @@index([createdAt])
 }
 
+/// Phase 6 — see docs/PHASE6_NOTIFICATIONS.md. In-app only: no email/SMS, no
+/// push, no websocket/real-time infra — the frontend polls
+/// `GET /api/notifications` (see NotificationBell). `targetType`/`targetId`
+/// are an optional deep-link (e.g. "Campaign"/"<id>") the frontend uses to
+/// route on click; they're informational only, never re-validated as an
+/// authorization check (that still happens, independently, when the actual
+/// target route loads).
+enum NotificationType {
+  CAMPAIGN_SUBMITTED_FOR_REVIEW
+  CAMPAIGN_REVIEWED
+  SUBMISSION_CREATED
+  SUBMISSION_REVIEWED
+  INVOICE_ISSUED
+  INVOICE_VOIDED
+  PAYMENT_SUBMISSION_CREATED
+  PAYMENT_VERIFIED
+  PAYMENT_REJECTED
+  /// Creator Portal V1, Phase 3 — see
+  /// prisma/migrations/20261223000000_add_phase3_creator_notifications.
+  APPLICATION_ACCEPTED
+  APPLICATION_REJECTED
+  PAYMENT_RECORD_CREATED
+  PAYMENT_STATUS_CHANGED
+  SOCIAL_METRICS_APPROVED
+  SOCIAL_METRICS_REJECTED
+  SUBMISSION_FORWARDED_TO_BRAND
+}
+
+model Notification {
+  id         String           @id @default(uuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       NotificationType
+  title      String
+  body       String?
+  targetType String?
+  targetId   String?
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([userId])
+  @@index([userId, readAt])
+}
+
 model Campaign {
   id          String         @id @default(uuid())
   brandId     String
@@ -468,9 +596,18 @@ model Campaign {
   title       String
   /// URL-safe, globally unique, generated from title at creation time.
   slug        String         @unique
-  description String
-  objective   String
+  /// Nullable only so a Brand can save a bare "title only" draft (Phase 3).
+  /// Every admin-created campaign still has the Zod layer require both
+  /// non-empty — this is a DB-level relaxation, not a looser admin contract.
+  /// A Brand cannot submit for review until both are actually filled in
+  /// (see `assertCampaignReadyForReview` in brand-campaign-review.service.ts).
+  description String?
+  objective   String?
   status      CampaignStatus @default(DRAFT)
+  /// NULL = not part of the brand-review workflow (every admin-created
+  /// campaign, before or after Phase 3). Only ever set on a campaign a
+  /// Brand created themselves — see `CampaignReviewStatus` above.
+  reviewStatus CampaignReviewStatus?
 
   startDate           DateTime?
   endDate             DateTime?
@@ -499,9 +636,37 @@ model Campaign {
   applications CampaignApplication[]
   participants CampaignParticipant[]
   submissions  Submission[]
+  reviews      CampaignReview[]
+  /// Phase 8 — optional: an invoice may or may not be tied to a specific
+  /// campaign (e.g. a retainer invoice covering multiple campaigns, or one
+  /// billed before a campaign exists at all). Never auto-generated from
+  /// `budgetAmount` above — see Invoice's own doc comment for why.
+  invoices     Invoice[]
 
   @@index([brandId])
   @@index([status])
+  @@index([reviewStatus])
+}
+
+/// Phase 3 — mirrors `SubmissionReview`'s shape exactly, one row per Admin
+/// decision on a Brand-submitted campaign. Only ever created by
+/// `adminReviewCampaign` (brand-campaign-review.service.ts); a Brand's own
+/// submit/withdraw actions are audit-logged but deliberately do NOT create a
+/// row here — they aren't a reviewer's decision, mirroring how
+/// `submitOrResubmit` doesn't create a `SubmissionReview` either.
+model CampaignReview {
+  id             String               @id @default(uuid())
+  campaignId     String
+  campaign       Campaign             @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  reviewerUserId String
+  reviewer       User                 @relation("CampaignReviewer", fields: [reviewerUserId], references: [id])
+  decision       ReviewDecision
+  comments       String?
+  previousStatus CampaignReviewStatus
+  newStatus      CampaignReviewStatus
+  createdAt      DateTime             @default(now())
+
+  @@index([campaignId])
 }
 
 model CampaignDeliverable {
@@ -759,4 +924,299 @@ model CreatorScore {
 
   @@unique([creatorProfileId, scoreType])
   @@index([creatorProfileId])
+}
+
+// ============================================================================
+// Phase 8 — Brand Billing & Payments (see docs/PHASE8_BRAND_BILLING.md)
+//
+// Manual-bank-transfer billing: Admin issues an Invoice to a Brand, the
+// Brand pays externally and uploads evidence (a PaymentSubmission), Admin
+// independently verifies the real bank transaction and only then creates an
+// IncomingPayment — the one row that actually counts toward the invoice's
+// paid amount. No payment gateway, no automatic bank integration, no
+// automatic transfers anywhere in this phase.
+//
+// Deliberately a fully separate set of models from `Payment` (outgoing
+// Creator payouts) above — the two money flows go in opposite directions
+// and must never be mixed (see docs/PHASE8_BRAND_BILLING.md's own note on
+// this). Nothing here is reachable from, or writes to, any `Payment`/
+// `Wallet` row, and vice versa.
+// ============================================================================
+
+/// DRAFT is this project's own addition on top of the 5 statuses the brief
+/// names explicitly (UNPAID/PARTIALLY_PAID/PAID/OVERDUE/VOID) — "Edit
+/// eligible draft invoices" and "Issue invoices" as two separate admin
+/// actions only make sense if there's a real pre-issuance state the Brand
+/// never sees. OVERDUE is deliberately NOT a value here — it's never
+/// persisted, only computed at read time from `dueDate` vs now whenever
+/// status is UNPAID/PARTIALLY_PAID, exactly mirroring this schema's own
+/// existing `BrandInvitation` "expired-on-read" pattern (see
+/// invoice-lifecycle.ts). That keeps this a 5-value enum doing one job each,
+/// with no background job ever required to keep it accurate.
+enum InvoiceStatus {
+  DRAFT
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
+enum PaymentSubmissionStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+/// One brand-facing bill. `totalAmountCents`/`currency` are the admin-agreed
+/// commercial amount — never derived from `Campaign.budgetAmount` (that
+/// field stays purely informational; see its own doc comment). Everything
+/// financial anywhere in this phase is an integer minor-unit amount
+/// (cents), matching `Payment.amountCents`'s existing convention — no
+/// Decimal/Float anywhere in money math.
+model Invoice {
+  id            String        @id @default(uuid())
+  /// Human-readable, sequential, generated at issuance (see
+  /// `generateInvoiceNumber` in invoice-lifecycle.ts) — e.g. "INV-2026-0001".
+  /// Still unique for a DRAFT (a provisional number is assigned at create
+  /// time so the UI always has something stable to reference), but brands
+  /// never see a DRAFT at all regardless.
+  invoiceNumber String        @unique
+
+  brandId   String
+  brand     BrandProfile @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  campaignId String?
+  campaign   Campaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  currency         String
+  totalAmountCents Int
+  description      String?
+
+  status    InvoiceStatus @default(DRAFT)
+  issueDate DateTime?
+  dueDate   DateTime?
+  issuedAt  DateTime?
+  voidedAt  DateTime?
+  voidReason String?
+
+  /// Optional lineage for the "void-and-reissue" correction workflow —
+  /// set only at creation time, only when the admin is explicitly creating
+  /// a replacement for an invoice they just voided. Never inferred
+  /// automatically; a voided invoice's own financial terms are never
+  /// mutated in place (see invoices.service.ts `updateInvoice`).
+  supersedesInvoiceId String? @unique
+  supersedesInvoice   Invoice? @relation("InvoiceSupersedes", fields: [supersedesInvoiceId], references: [id], onDelete: SetNull)
+  supersededBy        Invoice? @relation("InvoiceSupersedes")
+
+  createdByUserId String
+  createdBy       User   @relation("InvoicesCreated", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lineItems        InvoiceLineItem[]
+  submissions      PaymentSubmission[]
+  incomingPayments IncomingPayment[]
+
+  @@index([brandId])
+  @@index([campaignId])
+  @@index([status])
+}
+
+/// Optional structured breakdown of an invoice's total. An invoice can also
+/// just carry a flat `totalAmountCents` with no line items at all (e.g. a
+/// single lump-sum amount) — line items are additive detail, not a required
+/// part of the model. `totalAmountCents` here is a snapshot
+/// (quantity × unitAmountCents) taken at save time, not recomputed live, so
+/// a historical invoice's line items never silently change if pricing
+/// conventions change later.
+model InvoiceLineItem {
+  id               String   @id @default(uuid())
+  invoiceId        String
+  invoice          Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description      String
+  quantity         Int
+  unitAmountCents  Int
+  totalAmountCents Int
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([invoiceId])
+}
+
+/// Generic metadata row for anything uploaded to local disk storage (see
+/// utils/file-storage.ts) — today only used for payment evidence, but
+/// deliberately not named/scoped to billing specifically in case a future
+/// phase needs file upload for something else. `storageKey` is a
+/// server-generated random name; the file is never served from a public
+/// static path — every read goes through an authenticated, ownership-
+/// checked route handler that streams the bytes (see billing routes).
+model UploadedFile {
+  id               String   @id @default(uuid())
+  storageKey       String   @unique
+  originalName     String
+  mimeType         String
+  sizeBytes        Int
+  uploadedByUserId String
+  uploadedBy       User     @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  createdAt        DateTime @default(now())
+
+  paymentSubmission PaymentSubmission?
+}
+
+/// A Brand's claim that they paid — evidence, not proof of money actually
+/// received. `status` here is independent of `Invoice.status`: a REJECTED
+/// submission must never touch the invoice's paid amount (see
+/// payment-submissions.service.ts `rejectSubmission`), and only a VERIFIED
+/// submission ever produces an `IncomingPayment` row.
+model PaymentSubmission {
+  id         String  @id @default(uuid())
+  invoiceId  String
+  invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  submittedByUserId String
+  submittedBy       User   @relation("PaymentSubmissionsSubmitted", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+
+  amountCents            Int
+  currency               String
+  claimedTransactionDate DateTime
+  /// Free text ("Bank transfer", "Wire", "SWIFT", ...) — not a closed enum;
+  /// real-world transfer-method conventions for this platform's eventual
+  /// bank aren't confirmed yet (see docs/PHASE8_BRAND_BILLING.md).
+  paymentMethod          String
+  transactionReference   String?
+  brandNotes             String?
+
+  evidenceFileId String       @unique
+  evidenceFile   UploadedFile @relation(fields: [evidenceFileId], references: [id], onDelete: Restrict)
+
+  status     PaymentSubmissionStatus @default(SUBMITTED)
+  adminNotes String?
+
+  reviewedByUserId String?
+  reviewedBy       User?     @relation("PaymentSubmissionsReviewed", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime?
+
+  submittedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  confirmedPayment IncomingPayment?
+
+  @@index([invoiceId])
+  @@index([status])
+}
+
+/// The one row type that actually counts toward `Invoice` paid/outstanding
+/// math — created only by `verifySubmission` or `recordDirectPayment`
+/// (payment-submissions.service.ts), always inside the same transaction
+/// that recalculates the invoice's status. `submissionId` is `@unique` —
+/// that uniqueness constraint is the real, DB-level guarantee that the same
+/// brand submission can never be confirmed twice, not just an
+/// application-level check.
+model IncomingPayment {
+  id        String  @id @default(uuid())
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  /// Null when Admin recorded this directly (money received outside the
+  /// platform with no prior Brand submission) — see `recordedDirectly`.
+  submissionId String?            @unique
+  submission   PaymentSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+
+  amountCents          Int
+  currency             String
+  receivedAt           DateTime
+  paymentMethod        String
+  transactionReference String?
+
+  /// True only for the admin-direct path (no `submissionId`) — kept as an
+  /// explicit flag rather than just inferring it from `submissionId == null`
+  /// so the UI/audit log never has to guess why a row has no submission.
+  recordedDirectly Boolean @default(false)
+
+  verifiedByUserId String
+  verifiedBy       User   @relation("IncomingPaymentsVerified", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId])
+}
+
+/// Admin-managed bank transfer instructions shown to Brands on an issued
+/// invoice. One row per currency (`@@unique([currency])`) so different
+/// currencies can route to different receiving accounts where the business
+/// actually has them — a Brand with no row for their invoice's currency
+/// sees an explicit "payment instructions unavailable" message (see
+/// brand-billing.routes.ts), never a fabricated placeholder account. No
+/// real banking details are seeded anywhere in this codebase; every field
+/// here starts genuinely empty until an Admin configures it.
+model BankInstructions {
+  id                     String   @id @default(uuid())
+  currency               String   @unique
+  bankName               String
+  accountTitle           String
+  accountNumber          String
+  iban                   String?
+  swiftBic               String?
+  bankCountry            String
+  additionalInstructions String?
+  isActive               Boolean  @default(true)
+
+  updatedByUserId String
+  updatedBy       User   @relation(fields: [updatedByUserId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum CampaignInquiryStatus {
+  NEW
+  REVIEWING
+  CONTACTED
+  ACCEPTED
+  DECLINED
+  CLOSED
+}
+
+/// A public, unauthenticated "Start a Campaign" submission — deliberately a
+/// standalone record, never a User, BrandProfile, or Campaign. There is no
+/// relation here to the visitor who submitted it at all (not even a nullable
+/// one) — the only way to attribute a submission to anyone is the plain
+/// `email` field the visitor typed, which is never unique-constrained (the
+/// same organization may legitimately submit more than once).
+///
+/// `ACCEPTED` means only "approved for further discussion" — it never
+/// creates a Campaign. Turning an accepted inquiry into a real Campaign
+/// stays a fully separate, deliberate Admin action through the existing
+/// campaign-creation flow (admin-campaigns.routes.ts), untouched by this
+/// model.
+///
+/// The submitter's IP is deliberately NOT duplicated here — it's already
+/// captured on the AuditLog row written at submission time
+/// (writeAuditLog(..., req)), which is the one place this codebase records
+/// request IPs.
+model CampaignInquiry {
+  id          String                @id @default(uuid())
+  contactName String
+  email       String
+  companyName String
+  website     String?
+  objective   String
+  budgetRange String?
+  details     String
+
+  status     CampaignInquiryStatus @default(NEW)
+  adminNotes String?
+
+  reviewedByUserId String?
+  reviewedBy       User?     @relation("CampaignInquiriesReviewed", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([email])
+  @@index([createdAt])
 }

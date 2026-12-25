@@ -22,3 +22,13 @@ npm-debug.log*
 
 # Env
 *.local
+.env.e2e
+
+# E2E Task 2 — Playwright. Test source files (e2e/tests, e2e/fixtures,
+# e2e/helpers, e2e/setup, e2e/README.md) are NOT covered by this and must
+# stay tracked — only generated/runtime artifacts and auth state are ignored.
+/playwright-report/
+/test-results/
+/e2e/.auth/
+/e2e-fixtures/
+backend/.e2e-runtime/

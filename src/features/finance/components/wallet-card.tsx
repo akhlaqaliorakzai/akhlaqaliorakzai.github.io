@@ -55,7 +55,7 @@ export function WalletCard({ wallet, onUpdated, onRemoved }: WalletCardProps) {
   }
 
   return (
-    <Card className="flex flex-col gap-3 p-4">
+    <Card className="flex flex-col gap-3 p-4" data-testid="wallet-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {wallet.isPrimary && <Star className="h-4 w-4 fill-accent-violet text-accent-violet" />}
@@ -84,7 +84,11 @@ export function WalletCard({ wallet, onUpdated, onRemoved }: WalletCardProps) {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Remove this wallet?"
-        description="You can add it back later, but any payment records that referenced it will keep their amount and status — only the wallet link is cleared."
+        description={
+          wallet.isPrimary
+            ? "This is your primary wallet. Removing it does not automatically make another wallet primary — if you have others, you'll need to pick a new primary yourself afterward. You can add this wallet back later, but any payment records that referenced it will keep their amount and status — only the wallet link is cleared."
+            : "You can add it back later, but any payment records that referenced it will keep their amount and status — only the wallet link is cleared."
+        }
         confirmLabel="Remove"
         isConfirming={isDeleting}
         onConfirm={() => void handleDelete()}

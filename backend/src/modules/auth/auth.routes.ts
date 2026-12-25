@@ -2,14 +2,16 @@ import { Router, type Request } from "express";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { authRateLimit } from "../../middleware/rate-limit.js";
+import { applyRememberMe } from "../../middleware/session.js";
 import { writeAuditLog } from "../../utils/audit.js";
-import { googleSignInSchema, loginSchema, registerCreatorSchema } from "./auth.schemas.js";
-import { authenticate, registerCreator } from "./auth.service.js";
+import { changePasswordSchema, googleSignInSchema, loginSchema, registerCreatorSchema } from "./auth.schemas.js";
+import { authenticate, changePassword, registerCreator } from "./auth.service.js";
 import { findOrCreateOrLinkGoogleUser, isGoogleSignInConfigured, verifyGoogleIdToken } from "./google.service.js";
 import { prisma } from "../../db/prisma.js";
 import { acceptBrandInvitationSchema } from "../admin/invitations.schemas.js";
 import { acceptBrandInvitation, getInvitationPreview } from "../admin/invitations.service.js";
 import { isYoutubeSyncConfigured } from "../social/youtube.service.js";
+import { computeOnboardingComplete } from "../creators/onboarding.js";
 
 export const authRouter = Router();
 
@@ -54,6 +56,7 @@ authRouter.post(
 
     await regenerateSession(req);
     req.session.userId = user.id;
+    applyRememberMe(req, input.rememberMe);
 
     await writeAuditLog({ actorUserId: user.id, action: "USER_LOGIN_SUCCESS", req });
 
@@ -99,6 +102,7 @@ authRouter.post(
 
     await regenerateSession(req);
     req.session.userId = user.id;
+    applyRememberMe(req, input.rememberMe);
 
     await writeAuditLog({
       actorUserId: user.id,
@@ -134,10 +138,20 @@ authRouter.get(
   asyncHandler(async (req, res) => {
     const userId = req.user!.id;
 
-    const [creatorProfile, brandProfile] = await Promise.all([
-      prisma.creatorProfile.findUnique({ where: { userId } }),
+    const [creatorProfile, brandProfile, userRow] = await Promise.all([
+      prisma.creatorProfile.findUnique({
+        where: { userId },
+        include: { socialAccounts: { select: { platform: true } } },
+      }),
       prisma.brandProfile.findUnique({ where: { userId } }),
+      prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } }),
     ]);
+
+    // `null` for Brand/Admin (the concept doesn't apply to them) — never
+    // silently treated as "complete." See creators/onboarding.ts.
+    const onboardingComplete = creatorProfile
+      ? computeOnboardingComplete(creatorProfile, creatorProfile.socialAccounts)
+      : null;
 
     res.json({
       user: {
@@ -146,7 +160,23 @@ authRouter.get(
         role: req.user!.role,
       },
       profile: creatorProfile ?? brandProfile ?? null,
+      onboardingComplete,
+      // Lets the frontend show "Set a password" vs "Change password" —
+      // false only for a Google-only Creator (see changePassword() in
+      // auth.service.ts).
+      hasPassword: Boolean(userRow.passwordHash),
     });
+  }),
+);
+
+authRouter.post(
+  "/change-password",
+  requireAuth,
+  authRateLimit,
+  asyncHandler(async (req, res) => {
+    const input = changePasswordSchema.parse(req.body);
+    await changePassword(req.user!.id, input.currentPassword, input.newPassword, req.sessionID);
+    res.json({ ok: true });
   }),
 );
 

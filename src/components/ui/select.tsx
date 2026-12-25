@@ -69,6 +69,7 @@ export const SelectItem = React.forwardRef<
     className={cn(
       "relative flex w-full cursor-pointer select-none items-center rounded-md py-2 pl-8 pr-3 text-sm outline-none",
       "focus:bg-surface-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
       className,
     )}
     {...props}

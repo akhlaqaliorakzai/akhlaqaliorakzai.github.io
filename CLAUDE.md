@@ -90,6 +90,50 @@ password-reset flow and no notification system were built** — both would need 
 decision not recorded anywhere in this project's documentation, so both are recorded as open
 questions (`docs/OPEN_CLIENT_QUESTIONS.md` §27-28) rather than guessed at.
 
+**Brand billing and manual payment verification are real** (Phase 8 — see
+`docs/PHASE8_BRAND_BILLING.md` for the full write-up): a second, deliberately separate money-flow
+from Phase 4's Creator payouts — brands paying the platform *in*, by manual bank transfer, never
+automated. Admin creates invoices for a brand (optionally tied to a campaign, never auto-generated
+from `Campaign.totalBudget`), with either a flat amount or itemized line items, and issues them;
+the brand sees issued invoices, admin-configured per-currency bank transfer instructions
+(`BankInstructions`, never invented account details — a clear "contact the administrator" message
+shows until one is configured), and submits payment proof (amount/date/method/reference + a
+JPG/PNG/PDF receipt, its real file content sniffed server-side via magic bytes, never trusted by
+filename or MIME type). Admin reviews each submission and either rejects it (reason required,
+never touching the invoice's paid amount) or verifies it, which — inside one transaction — creates
+a separate, DB-uniqueness-guaranteed `IncomingPayment` record and recalculates the invoice's status
+from the live sum of verified payments (`UNPAID → PARTIALLY_PAID → PAID`, partial payments and
+multiple submissions both first-class). Admin can also record a payment with no prior submission
+for money that arrived outside the platform, always clearly marked as admin-recorded. Evidence
+files are stored outside any public path and served only through an authenticated,
+ownership-checked streaming route (`Content-Disposition: attachment`, never `inline`) — a brand
+can never retrieve another brand's evidence or invoice, verified both by automated tests and real
+browser-based security QA. `OVERDUE` and amount-paid/outstanding figures are never stored, only
+computed at read time (the same "expired-on-read" pattern Phase 6 established for
+`BrandInvitation`), and finance totals are grouped by currency rather than ever summed together.
+
+**Browser password-manager support and "Remember me" are real** (Phase 9 — see
+`docs/PHASE9_REMEMBER_ME.md` for the full write-up): the login form uses
+`autocomplete="username"`/`"current-password"` (also applied to the Creator registration email
+field) so Chrome and other browser password managers can recognize and offer to save/update
+credentials — the existing registration/accept-invite/change-password forms already had correct
+`new-password`/`current-password` autocomplete values from earlier phases and needed no changes.
+A **"Remember me" checkbox** on `/login` (default unchecked) controls session persistence via the
+*existing* `express-session` + `connect-pg-simple` architecture — no new auth mechanism, no JWT,
+no second session table. Unchecked issues a true browser-session cookie (no `Max-Age`/`Expires` at
+all — the browser drops it on close), store-side capped at a 1-day sliding inactivity window
+regardless. Checked (`rememberMe: true`, honored identically by `/api/auth/login` and
+`/api/auth/google`) sets `req.session.cookie.maxAge` to 14 days, which `express-session` derives
+`cookie.expires` from — the one value both the `Set-Cookie` header and connect-pg-simple's own
+store-side `expire` column read, so the two can never disagree. **This corrected an undocumented
+pre-existing default**, discovered during this phase's required inspection: every session before
+Phase 9 silently got a fixed 7-day persistent cookie regardless of any user choice (there was no
+"remember me" to turn off) — making "unchecked" actually mean something required introducing real
+session-vs-persistent-cookie behavior for the first time, not just preserving an existing
+distinction that never existed. Logout, password-change-invalidates-other-sessions, and
+account-deactivation all continue to work identically regardless of whether the session being
+invalidated is persistent or not — none of that logic is session-lifetime-aware, by design.
+
 ## Commands
 
 ```bash
@@ -188,7 +232,21 @@ as proof an endpoint is actually protected.
 
 Per-role nav items and routes are centralized the same way the public site does it:
 `src/constants/app-routes.ts` (`APP_ROUTES`) and `src/constants/app-navigation.ts`
-(`PORTAL_NAV_ITEMS`, `PORTAL_ROOT`, one array per `Role`). The 28 portal pages under
+(`PORTAL_NAV_GROUPS` — labeled sections per `Role`, e.g. Admin's People/Campaigns/Financial
+Management/System; `PORTAL_NAV_ITEMS` is a flattened derived view of the same
+data for anything that just needs "every route for this role"; `PORTAL_ROOT`;
+`PORTAL_ACCOUNT_ROUTE` — the Profile/Account page each role's account menu links to). Phase 10 (see
+`docs/PHASE10_PORTAL_NAVIGATION.md`) rebuilt the shared shell itself: `AppLayout` is a
+non-scrolling `h-dvh` flex row with exactly two independently-scrolling regions (the sidebar's own
+nav list, and `<main>`) instead of the whole document scrolling — `PortalSidebar` (desktop,
+`lg:` and up) and `PortalMobileDrawer` (`< lg`, Radix `Dialog`-based — gets Escape-to-close and
+background-scroll-lock for free from the same primitive the public site's `MobileNav` already
+uses) both render the identical `PortalNavList` + `AccountMenu` shared components, so there is one
+implementation of "what the nav looks like and how the active route is highlighted," not two
+hand-maintained copies. The user's email is never permanently shown in the sidebar/header
+anymore — `AccountMenu`'s compact avatar+name trigger (falling back to a role label like "Admin
+account," never the raw email, when no profile name exists) opens a dropdown with the email,
+a link to `PORTAL_ACCOUNT_ROUTE[role]`, and logout. The 28 portal pages under
 `src/pages/{creator,brand,admin}/` are a mix: campaign-related pages (`overview`, `campaigns`,
 `campaigns/:id`, `campaigns/new`, `campaigns/:id/edit`, `submissions`) are real, backed by the
 Phase 2 campaign management system (`docs/CAMPAIGN_SYSTEM.md`); the creator `profile`/`analytics`
@@ -199,12 +257,17 @@ and admin `social-metrics` pages are real, backed by Phase 3
 `creators/:id` detail page are real, backed by Phase 5's searchable creator directory
 (`docs/PHASE5_CREATOR_DISCOVERY.md`); the admin `brands` page (invitation create/list/revoke,
 account activation) and the new `audit-log` page are real, backed by Phase 6
-(`docs/PHASE6_ADMIN_ACCOUNT_MANAGEMENT.md`). The rest (`impact-card`, admin
-`success-stories`/`support`, brand `profile`) are still routed, role-guarded placeholders, each
-rendering the shared `PortalPlaceholder` component (`src/components/shared/portal-placeholder.tsx`)
-with page-specific copy, to be replaced individually as later roadmap phases land. Don't confuse
-this shared placeholder with `EmptyState` (used for "no search results" inside an
-already-working feature) — they solve different problems.
+(`docs/PHASE6_ADMIN_ACCOUNT_MANAGEMENT.md`). The Admin `success-stories` and `support` pages —
+previously routed, role-guarded placeholders — were removed outright (not deferred) along with
+their "Content & Support" nav group: investigation confirmed neither had any backing feature, API
+endpoint, Prisma model, or dependency anywhere else in the app (the client's own
+`PRODUCT_REQUIREMENTS.md` §H "Campaign Success Stories" concept and `OPEN_CLIENT_QUESTIONS.md` §9
+"Final support channel details" remain open/unimplemented product questions, not retracted
+features — either can be rebuilt from those docs once the client supplies real content/decisions).
+The shared `PortalPlaceholder` component (`src/components/shared/portal-placeholder.tsx`) is kept,
+currently unreferenced, for any future roadmap phase that needs a routed-but-unbuilt page again —
+don't confuse it with `EmptyState` (used for "no search results" inside an already-working
+feature); they solve different problems.
 
 ### Feature-oriented structure
 
@@ -218,8 +281,11 @@ src/
     ui/           hand-built shadcn-style primitives (button, card, dialog, select, tabs, ...)
     shared/       cross-feature building blocks (Container, SectionHeading, EntityAvatar,
                   EmptyState, PortalPlaceholder, Footer, PageLoader, ThemeToggle, ConfirmDialog,
-                  AccountStatusToggle (Phase 6, shared by the creator-detail and brands pages))
-    navigation/   Navbar, MobileNav (public), PortalSidebar (authenticated shell)
+                  AccountStatusToggle (Phase 6, shared by the creator-detail and brands pages),
+                  AccountMenu (Phase 10 — the one place a user's email appears in the portal shell,
+                  shared identically by PortalSidebar and PortalMobileDrawer))
+    navigation/   Navbar, MobileNav (public), PortalSidebar/PortalMobileDrawer/PortalNavList
+                  (authenticated shell — Phase 10, see docs/PHASE10_PORTAL_NAVIGATION.md)
     sections/     homepage-only section components (one file per HOME_SECTIONS entry)
   features/
     auth/         login/register/accept-invitation Zod schemas + CreatorRegisterForm, plus Phase 3's
@@ -246,11 +312,19 @@ src/
     faq/          FaqAccordion
   pages/          one file per route, composed from features/sections — kept thin
     creator/      campaigns/campaigns:id/overview (Phase 2), profile/analytics (Phase 3), and
-                  referrals/wallet/earnings (Phase 4) are real; impact-card is a placeholder
-    brand/        campaigns/campaigns:id/overview are real (Phase 2); profile is a placeholder
+                  referrals/wallet/earnings (Phase 4) are real; there is no impact-card page —
+                  an earlier placeholder of that name was later excluded from the roadmap
+                  entirely (see docs/CREATOR_PORTAL_IMPLEMENTATION_PLAN.md decision 8) and does
+                  not exist anywhere in current source
+    brand/        campaigns/campaigns:id/overview are real (Phase 2); profile is real too — a
+                  backend-connected `GET`/`PATCH /api/brands/me` (requireAuth + requireRole
+                  ("BRAND"), scoped to req.user.id only), with the same load/error/retry
+                  pattern as the pages above and a real update form, not a placeholder
     admin/        campaigns*/submissions/overview (Phase 2), social-metrics (Phase 3),
                   referrals/payouts (Phase 4), creators/creators:id (Phase 5), and
-                  brands/audit-log (Phase 6) are real; success-stories/support are placeholders
+                  brands/audit-log (Phase 6) are real — the former success-stories/support
+                  placeholder pages and their nav group were removed (see "Authenticated app
+                  shell" above)
   data/           static mock datasets (projects, creators, tracking, pricing, faq, stats)
   services/       async "repository" functions wrapping data/ (see below), plus
                   api-client.ts (real fetch wrapper: credentials+CSRF, see backend/),
@@ -303,7 +377,11 @@ A separate Node project (own `package.json`, own `node_modules`, own `.env`/`.en
 Argon2id password hashing, server-side sessions (`express-session` + `connect-pg-simple`,
 **not** JWT — needed so a suspended user's access can be revoked instantly), and a stateless
 HMAC double-submit CSRF scheme (`backend/src/middleware/csrf.ts`) that works even for
-pre-login requests. No path aliases in backend TS config — Node's `NodeNext` module resolution
+pre-login requests. Session cookie lifetime is "remember me"-dependent (Phase 9,
+`backend/src/middleware/session.ts`): a true browser-session cookie by default (store-side capped
+at a 1-day sliding inactivity window via the store's own `ttl`), or a 14-day persistent cookie
+(`PERSISTENT_SESSION_MAX_AGE_MS`) when the login form's checkbox was checked — see
+`docs/PHASE9_REMEMBER_ME.md`. No path aliases in backend TS config — Node's `NodeNext` module resolution
 doesn't rewrite them at runtime, so backend imports are always relative with explicit `.js`
 extensions (even though the source files are `.ts`); don't reintroduce `@/*` there without also
 adding a path-rewriting build step. `backend/prisma/migrations/` is hand-authored SQL for the

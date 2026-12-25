@@ -12,7 +12,7 @@ export function FinalCtaSection() {
   return (
     <SectionWrapper sectionId={HOME_SECTIONS.startCampaign}>
       <Container>
-        <div className="border-gradient relative overflow-hidden rounded-2xl px-8 py-10 text-center sm:px-16 sm:py-14">
+        <div className="border-gradient relative overflow-hidden rounded-xl px-8 py-10 text-center sm:px-16 sm:py-14">
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-accent-fuchsia/20 blur-[90px]" />
           <div className="pointer-events-none absolute -left-16 -bottom-16 h-56 w-56 rounded-full bg-accent-blue/20 blur-[90px]" />
 
@@ -21,8 +21,8 @@ export function FinalCtaSection() {
               Tell us what you're building
             </h2>
             <p className="max-w-xl text-balance text-base text-muted-foreground sm:text-lg">
-              Brands get a lineup proposal. Creators get a spot in the next league intake. Either
-              way, we reply within two business days.
+              Brands can start a conversation about a campaign. Creators can register directly and
+              join the league.
             </p>
             <Button
               size="lg"

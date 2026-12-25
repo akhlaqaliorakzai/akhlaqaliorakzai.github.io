@@ -19,8 +19,22 @@ if (!env.DATABASE_URL.includes("test")) {
 
 async function resetDatabase() {
   await prisma.$transaction([
+    // No FK to User (connect-pg-simple drives this table itself, keyed only
+    // by an opaque `sid` — see middleware/session.ts) — cleared here purely
+    // so session rows don't pile up unbounded across a whole test run.
+    prisma.session.deleteMany(),
+    // Phase 8 — Brand Billing & Payments: must come before brandProfile/user
+    // deleteMany below (Invoice.brandId/createdByUserId etc. are RESTRICT,
+    // not CASCADE — see the migration's own FK choices).
+    prisma.incomingPayment.deleteMany(),
+    prisma.paymentSubmission.deleteMany(),
+    prisma.invoiceLineItem.deleteMany(),
+    prisma.invoice.deleteMany(),
+    prisma.uploadedFile.deleteMany(),
+    prisma.bankInstructions.deleteMany(),
     prisma.auditLog.deleteMany(),
     prisma.brandInvitation.deleteMany(),
+    prisma.campaignInquiry.deleteMany(),
     prisma.payment.deleteMany(),
     prisma.wallet.deleteMany(),
     prisma.creatorReferral.deleteMany(),
