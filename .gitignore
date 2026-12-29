@@ -32,3 +32,6 @@ npm-debug.log*
 /e2e/.auth/
 /e2e-fixtures/
 backend/.e2e-runtime/
+
+# Local Netlify folder
+.netlify

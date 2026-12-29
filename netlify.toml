@@ -1,0 +1,42 @@
+[build]
+  # Builds the frontend (dist/) and the backend (backend/dist/) in the same
+  # step. The backend build is required here, not optional: netlify/server/
+  # index.ts imports from backend/dist (compiled output, not backend/src
+  # TypeScript source — see that file's own comment for why), and a fresh
+  # Netlify checkout has neither backend/node_modules nor backend/dist yet.
+  #
+  # `npm ci`, not `npm install`: reproducible, lockfile-exact, and fails
+  # loudly on any package.json/lockfile drift instead of silently resolving
+  # something slightly different — verified against backend's actual
+  # package-lock.json in an isolated test before adopting this.
+  #
+  # Explicit `prisma generate`, not left to @prisma/client's own postinstall
+  # hook: confirmed empirically (clean `npm ci` + `npm install-scripts ls`)
+  # that npm's own default install-scripts gating blocks that postinstall in
+  # this repo, with no .npmrc/allowlist anywhere overriding it. Without this
+  # explicit step, `backend/node_modules/.prisma/client` is left as the
+  # throw-on-instantiation stub — which `tsc` still compiles against
+  # successfully (the stub's .d.ts is type-correct), so the failure would
+  # otherwise stay completely silent until the first real database query
+  # crashed at runtime.
+  command = "npm run build && npm ci --prefix backend && npm run prisma:generate --prefix backend && npm run build --prefix backend"
+  publish = "dist"
+
+# More specific rule first: /api/* is left alone (no rewrite target), so it
+# simply isn't intercepted here and falls through to the server
+# (netlify/server/index.ts) — see docs/NETLIFY_STAGING_IMPLEMENTATION_PLAN.md
+# §3.2 for why ordering matters: redirect rules are evaluated before the
+# server gets a chance, so a bare `/* -> /index.html` catch-all alone would
+# swallow every /api/* request before it ever reached the backend.
+[[redirects]]
+  from = "/api/*"
+  to = "/api/:splat"
+  status = 200
+
+# Broad SPA fallback, declared after the /api/* rule above so it never gets
+# a chance to match an API request first. Lets React Router's client-side
+# routes survive a hard refresh/direct navigation.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
