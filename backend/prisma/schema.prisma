@@ -8,6 +8,13 @@
 
 generator client {
   provider = "prisma-client-js"
+  // Netlify Functions run on RHEL-based Linux — confirmed from Prisma's own
+  // official Netlify deployment guide, which documents this exact value for
+  // Node.js 20+. "native" is kept too so local development (this machine's
+  // own platform) and the existing E2E/test suites continue to work
+  // unchanged. This is a generator/build-config setting only — no data
+  // model, table, column, or migration is affected.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

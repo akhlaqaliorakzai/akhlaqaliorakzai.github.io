@@ -1,9 +1,10 @@
 [build]
   # Builds the frontend (dist/) and the backend (backend/dist/) in the same
-  # step. The backend build is required here, not optional: netlify/server/
-  # index.ts imports from backend/dist (compiled output, not backend/src
-  # TypeScript source — see that file's own comment for why), and a fresh
-  # Netlify checkout has neither backend/node_modules nor backend/dist yet.
+  # step. The backend build is required here, not optional: the Netlify
+  # Function at backend/netlify-functions/api.ts imports from backend/dist
+  # (compiled output, not backend/src TypeScript source — see that file's
+  # own comment for why), and a fresh Netlify checkout has neither
+  # backend/node_modules nor backend/dist yet.
   #
   # `npm ci`, not `npm install`: reproducible, lockfile-exact, and fails
   # loudly on any package.json/lockfile drift instead of silently resolving
@@ -22,16 +23,50 @@
   command = "npm run build && npm ci --prefix backend && npm run prisma:generate --prefix backend && npm run build --prefix backend"
   publish = "dist"
 
-# More specific rule first: /api/* is left alone (no rewrite target), so it
-# simply isn't intercepted here and falls through to the server
-# (netlify/server/index.ts) — see docs/NETLIFY_STAGING_IMPLEMENTATION_PLAN.md
-# §3.2 for why ordering matters: redirect rules are evaluated before the
-# server gets a chance, so a bare `/* -> /index.html` catch-all alone would
-# swallow every /api/* request before it ever reached the backend.
+[functions]
+  # Classic Netlify Functions (not Netlify Server, which "is only available
+  # on credit-based plans" — confirmed from the real first deployment
+  # attempt against this Free-plan site). esbuild is Netlify's documented
+  # default bundler for Functions.
+  node_bundler = "esbuild"
+  # Overrides the default "netlify/functions" location — confirmed
+  # empirically necessary, not a style preference. backend/'s dependencies
+  # (express, @prisma/client, etc.) live in backend/node_modules, a
+  # separate tree from root's. esbuild/Netlify's packaging auto-externalizes
+  # @prisma/client regardless of any explicit external_node_modules config
+  # (its native query-engine binary can't be inlined as JavaScript), and an
+  # externalized package is only resolvable at runtime from the bundled
+  # function's own ancestor directories. From the default
+  # netlify/functions/, backend/node_modules is not an ancestor at all —
+  # confirmed by reproducing exactly this "Cannot find module '@prisma/client'"
+  # failure via a real local netlify dev run. From backend/netlify-functions/,
+  # backend/node_modules is a direct, two-levels-up ancestor, which resolves
+  # correctly — confirmed the same way, after moving the function here.
+  directory = "backend/netlify-functions"
+  # Prisma's generated query-engine binary is loaded via a dynamically
+  # constructed file path at runtime, not a static `require(...)` — static
+  # analysis can't trace that, so the generated client directory is
+  # included explicitly. Confirmed against Prisma's own official Netlify
+  # deployment guide, which documents exactly this gap for classic
+  # Functions. Path is relative to the base directory (repo root), not to
+  # the functions directory above, so it stays unchanged regardless of
+  # where the function file itself lives.
+  included_files = ["backend/node_modules/.prisma/client/**"]
+
+# More specific rule first: routes /api/* to the Express Netlify Function,
+# preserving the full original path (serverless-http reconstructs it from
+# this rewrite, not from a stripped/relative one) — createApp() mounts
+# every router at its full /api/... path (e.g. app.use("/api/auth", ...)),
+# so the function needs to see that same full path, not something relative
+# to /.netlify/functions/api. `force = true` and the exact
+# "/.netlify/functions/<name>/:splat" shape match Netlify's own documented
+# Express integration pattern exactly
+# (https://docs.netlify.com/build/frameworks/framework-setup-guides/express/).
 [[redirects]]
   from = "/api/*"
-  to = "/api/:splat"
+  to = "/.netlify/functions/api/:splat"
   status = 200
+  force = true
 
 # Broad SPA fallback, declared after the /api/* rule above so it never gets
 # a chance to match an API request first. Lets React Router's client-side
