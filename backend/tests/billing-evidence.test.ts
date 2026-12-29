@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAdminDirectly, createBrandDirectly, loginViaHttp, registerCreatorViaHttp } from "./helpers.js";
-import { createIssuedInvoiceDirectly, VALID_JPEG_BUFFER, VALID_PDF_BUFFER } from "./billing-helpers.js";
+import { createIssuedInvoiceDirectly, INVALID_FILE_BUFFER, VALID_JPEG_BUFFER, VALID_PDF_BUFFER } from "./billing-helpers.js";
 
 async function submitProof(
   agent: Awaited<ReturnType<typeof loginViaHttp>>["agent"],
@@ -118,5 +118,46 @@ describe("secure evidence retrieval", () => {
 
     const res = await brandAgent.get(`/api/brands/billing/${invoice.id}/submissions/${submitRes.body.submission.id}/evidence`);
     expect(res.status).toBe(200);
+  });
+});
+
+describe("evidence upload validation", () => {
+  it("rejects a file whose actual bytes don't match any allowed type, even with a JPG filename and image/jpeg content-type", async () => {
+    const brand = await createBrandDirectly();
+    const admin = await createAdminDirectly();
+    const invoice = await createIssuedInvoiceDirectly(brand.brandProfileId, admin.userId);
+    const { agent, csrfToken } = await loginViaHttp(brand.email, brand.password);
+
+    const res = await submitProof(agent, csrfToken, invoice.id, INVALID_FILE_BUFFER, "receipt.jpg");
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/unsupported or unrecognized/i);
+  });
+
+  it("rejects a file over the 10MB limit with a clean 400, not a server error", async () => {
+    const brand = await createBrandDirectly();
+    const admin = await createAdminDirectly();
+    const invoice = await createIssuedInvoiceDirectly(brand.brandProfileId, admin.userId);
+    const { agent, csrfToken } = await loginViaHttp(brand.email, brand.password);
+
+    const oversized = Buffer.concat([VALID_JPEG_BUFFER, Buffer.alloc(10 * 1024 * 1024)]);
+    const res = await submitProof(agent, csrfToken, invoice.id, oversized, "receipt.jpg");
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/too large/i);
+  });
+
+  it("never includes the internal storageKey in a submission response", async () => {
+    const brand = await createBrandDirectly();
+    const admin = await createAdminDirectly();
+    const invoice = await createIssuedInvoiceDirectly(brand.brandProfileId, admin.userId);
+    const { agent, csrfToken } = await loginViaHttp(brand.email, brand.password);
+
+    const submitRes = await submitProof(agent, csrfToken, invoice.id);
+    expect(submitRes.status).toBe(201);
+    const serialized = JSON.stringify(submitRes.body);
+    expect(serialized).not.toMatch(/storageKey/i);
+
+    const listRes = await agent.get(`/api/brands/billing/${invoice.id}`);
+    const listSerialized = JSON.stringify(listRes.body);
+    expect(listSerialized).not.toMatch(/storageKey/i);
   });
 });
