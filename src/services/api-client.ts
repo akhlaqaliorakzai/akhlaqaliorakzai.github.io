@@ -1,4 +1,14 @@
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
+// `VITE_API_URL` is set explicitly for local dev via `.env.local` (see
+// `.env.example`) and for the isolated E2E backend via `.env.e2e` — both
+// point at a different origin than the frontend itself. When neither is
+// set (every production/Netlify build: `.env.local` is untracked and no
+// `VITE_API_URL` is configured in Netlify's build environment), this must
+// fall back to "" — a relative path, resolved by the browser against
+// whatever origin served the page — not a hardcoded absolute URL. The
+// deployed frontend and the Netlify Function it calls share one origin
+// (netlify.toml routes `/api/*` to the function), so "" + "/api/..." is
+// exactly the request the backend is actually reachable at.
+const API_URL = import.meta.env.VITE_API_URL ?? "";
 
 export class ApiError extends Error {
   constructor(
