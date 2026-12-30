@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -210,7 +211,7 @@ export function CampaignForm({ mode, initialCampaign, isSubmitting, onSubmit, su
       </div>
 
       <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm">
-        <input type="checkbox" className="h-4 w-4 accent-accent-violet" {...register("requiresBrandApproval")} />
+        <Checkbox {...register("requiresBrandApproval")} />
         Requires brand approval before a submission counts as approved
       </label>
 
@@ -219,18 +220,15 @@ export function CampaignForm({ mode, initialCampaign, isSubmitting, onSubmit, su
           <Label>Initial status</Label>
           <div className="flex gap-2">
             {(["DRAFT", "ACTIVE"] as const).map((status) => (
-              <button
+              <Button
                 key={status}
                 type="button"
+                size="sm"
+                variant={initialStatus === status ? "primary" : "outline"}
                 onClick={() => setInitialStatus(status)}
-                className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs font-medium transition-colors ${
-                  initialStatus === status
-                    ? "border-transparent bg-gradient-to-r from-accent-violet to-accent-fuchsia text-white"
-                    : "border-border text-muted-foreground hover:text-foreground"
-                }`}
               >
                 {status === "DRAFT" ? "Save as draft" : "Publish immediately"}
-              </button>
+              </Button>
             ))}
           </div>
         </div>

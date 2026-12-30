@@ -24,7 +24,7 @@ import { formatDate } from "@/utils/format";
  */
 function statusNote(submission: Submission): string | null {
   if (submission.status === "SUBMITTED" || submission.status === "ADMIN_REVIEW") {
-    return "With the Creator League team for initial review — you'll see it here if it's forwarded to you.";
+    return "With the Builder team for initial review — you'll see it here if it's forwarded to you.";
   }
   if (submission.status === "BRAND_REVIEW") {
     return "Forwarded to you — your decision is needed.";
@@ -35,7 +35,7 @@ function statusNote(submission: Submission): string | null {
   // was never asked to act, so say so rather than leaving a decided
   // submission with no visible explanation.
   if (submission.reviews.length === 0) {
-    return "Decided directly by the Creator League team — no action was needed from you.";
+    return "Decided directly by the Builder team — no action was needed from you.";
   }
   return null;
 }

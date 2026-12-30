@@ -1,19 +1,19 @@
-import { Sparkles } from "lucide-react";
+import { BuilderLogo } from "@/components/shared/builder-logo";
 
 /**
- * The gradient-icon + wordmark combo used anywhere "Creator League" acts as
- * a home/logo link (public navbar, footer, portal sidebar). Each caller
+ * The logo + wordmark combo used anywhere "Builder" acts as a home/logo
+ * link (public navbar, footer, portal sidebar/mobile drawer). Each caller
  * keeps its own interactive wrapper (`<button>` for scroll-aware nav,
  * `<Link>` for a plain route) — this only owns the visual mark itself, so
- * extracting it doesn't change any click behavior.
+ * extracting it doesn't change any click behavior. This is the one shared
+ * composed "brand" component referenced from all four experiences — see
+ * BuilderLogo for the image itself.
  */
 export function BrandMark() {
   return (
     <>
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-accent-violet to-accent-fuchsia">
-        <Sparkles className="h-4 w-4 text-white" />
-      </span>
-      Creator League
+      <BuilderLogo size={32} />
+      <span className="font-display font-bold">Builder</span>
     </>
   );
 }

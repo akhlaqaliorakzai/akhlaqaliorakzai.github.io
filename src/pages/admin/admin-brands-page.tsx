@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -131,7 +132,7 @@ export default function AdminBrandsPage() {
       <div>
         <h2 className="text-lg font-semibold">Brand accounts</h2>
 
-        <Card className="mt-3 flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+        <Card elevated className="mt-3 flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -177,27 +178,47 @@ export default function AdminBrandsPage() {
           </div>
         ) : (
           <>
-            <div className="mt-3 flex flex-col gap-2.5">
-              {result.items.map((brand) => (
-                <Card key={brand.id} className="flex flex-wrap items-center justify-between gap-3 p-4" data-testid="brand-row">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{brand.companyName}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {brand.contactName} · {brand.user.email} · Joined {formatDate(brand.user.createdAt)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={brand.user.isActive ? "success" : "destructive"}>
-                      {brand.user.isActive ? "Active" : "Deactivated"}
-                    </Badge>
-                    <AccountStatusToggle
-                      isActive={brand.user.isActive}
-                      entityLabel={brand.companyName}
-                      onConfirm={() => handleToggleBrandStatus(brand, !brand.user.isActive)}
-                    />
-                  </div>
-                </Card>
-              ))}
+            <div className="mt-3">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Company</TableHead>
+                    <TableHead className="hidden sm:table-cell">Contact</TableHead>
+                    <TableHead className="hidden md:table-cell">Email</TableHead>
+                    <TableHead className="hidden lg:table-cell">Joined</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {result.items.map((brand) => (
+                    <TableRow key={brand.id}>
+                      <TableCell className="max-w-[10rem] truncate font-medium">{brand.companyName}</TableCell>
+                      <TableCell className="hidden max-w-[10rem] truncate text-muted-foreground sm:table-cell">
+                        {brand.contactName}
+                      </TableCell>
+                      <TableCell className="hidden max-w-[14rem] truncate text-muted-foreground md:table-cell">
+                        {brand.user.email}
+                      </TableCell>
+                      <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                        {formatDate(brand.user.createdAt)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={brand.user.isActive ? "success" : "destructive"}>
+                          {brand.user.isActive ? "Active" : "Deactivated"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <AccountStatusToggle
+                          isActive={brand.user.isActive}
+                          entityLabel={brand.companyName}
+                          onConfirm={() => handleToggleBrandStatus(brand, !brand.user.isActive)}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </div>
             <div className="mt-3">
               <Pagination page={result.page} totalPages={result.totalPages} onPageChange={setPage} />
@@ -233,32 +254,56 @@ export default function AdminBrandsPage() {
             <EmptyState icon={Mail} title="No invitations yet" description="Invite a brand above to create the first one." />
           </div>
         ) : (
-          <div className="mt-3 flex flex-col gap-2.5">
-            {invitations.map((invitation) => {
-              const meta = invitationStatusMeta(invitation);
-              const canRevoke = invitation.status === "PENDING" && !invitation.expired;
-              return (
-                <Card key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 p-4" data-testid="invitation-row">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{invitation.companyName}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {invitation.contactName} · {invitation.email} · Invited {formatDate(invitation.createdAt)}
-                      {invitation.referredByCreator && <> · Referred by {invitation.referredByCreator.displayName}</>}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={meta.variant}>{meta.label}</Badge>
-                    {canRevoke && (
-                      <Button type="button" size="sm" variant="outline" onClick={() => setRevokeTarget(invitation)}>
-                        <X className="h-3.5 w-3.5" />
-                        Revoke
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Company</TableHead>
+                <TableHead className="hidden sm:table-cell">Contact</TableHead>
+                <TableHead className="hidden md:table-cell">Email</TableHead>
+                <TableHead className="hidden lg:table-cell">Invited</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {invitations.map((invitation) => {
+                const meta = invitationStatusMeta(invitation);
+                const canRevoke = invitation.status === "PENDING" && !invitation.expired;
+                return (
+                  <TableRow key={invitation.id}>
+                    <TableCell className="max-w-[10rem]">
+                      <p className="truncate font-medium">{invitation.companyName}</p>
+                      {invitation.referredByCreator && (
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          Referred by {invitation.referredByCreator.displayName}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden max-w-[10rem] truncate text-muted-foreground sm:table-cell">
+                      {invitation.contactName}
+                    </TableCell>
+                    <TableCell className="hidden max-w-[14rem] truncate text-muted-foreground md:table-cell">
+                      {invitation.email}
+                    </TableCell>
+                    <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                      {formatDate(invitation.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={meta.variant}>{meta.label}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {canRevoke && (
+                        <Button type="button" size="sm" variant="outline" onClick={() => setRevokeTarget(invitation)}>
+                          <X className="h-3.5 w-3.5" />
+                          Revoke
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         )}
       </div>
 

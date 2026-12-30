@@ -39,7 +39,7 @@ export function ProjectsSection() {
         <SectionHeading
           eyebrow="For brands"
           title="The work behind every campaign"
-          description="Creator League brings brands and creators together to coordinate campaign briefs, content creation, submissions, and approvals."
+          description="Builder brings brands and creators together to coordinate campaign briefs, content creation, submissions, and approvals."
         />
 
         <div className="mt-6 grid gap-4 sm:mt-8 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">

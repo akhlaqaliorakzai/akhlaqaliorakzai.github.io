@@ -21,9 +21,9 @@ const WHAT_BRANDS_SEE = [
 export default function TrackingPage() {
   const navigateToTarget = useSectionNav();
   useDocumentMeta({
-    title: "Campaign Tracking — Creator League",
+    title: "Campaign Tracking — Builder",
     description:
-      "How campaign tracking works on Creator League: a clear, on-record approval and payment-status history for the brand and creator on each campaign, once signed in. There's no public, campaign-wide live dashboard today.",
+      "How campaign tracking works on Builder: a clear, on-record approval and payment-status history for the brand and creator on each campaign, once signed in. There's no public, campaign-wide live dashboard today.",
     canonicalPath: "/tracking",
     openGraph: true,
   });
@@ -40,7 +40,7 @@ export default function TrackingPage() {
           </h1>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
             There's no public, campaign-wide live dashboard today — and we'd rather tell you that
-            plainly than show you numbers that aren't real. Tracking inside Creator League means a
+            plainly than show you numbers that aren't real. Tracking inside Builder means a
             clear, on-record approval and payment-status history, visible to the brand and creator
             on each campaign once you're signed in.
           </p>

@@ -14,7 +14,7 @@ const BRAND_POINTS = [
 
 const CREATOR_POINTS = [
   "Apply to campaigns with transparent requirements and rates, instead of cold-pitching brands blind.",
-  "See your payment status move through clear stages after a deliverable is approved, recorded by the Creator League team.",
+  "See your payment status move through clear stages after a deliverable is approved, recorded by the Builder team.",
   "Build a profile backed by real campaign history and officially verified YouTube stats, not just a follower count.",
   "Submit your own stats for review, and sync real subscriber and video counts directly where YouTube's API supports it.",
 ];
@@ -45,7 +45,7 @@ export function BenefitsSection() {
         <SectionHeading
           eyebrow="Built for both sides"
           title="A workspace brands and creators actually want to use"
-          description="Most tools in this space serve one side well and treat the other as an afterthought. Creator League is built for the handoff between them."
+          description="Most tools in this space serve one side well and treat the other as an afterthought. Builder is built for the handoff between them."
         />
 
         <div className="mt-6 grid gap-4 sm:mt-8 lg:grid-cols-2 lg:gap-5">

@@ -22,7 +22,7 @@ describe("NotFoundPage: SEO metadata (Task 44)", () => {
   it("is noindex, nofollow, with no canonical/Open Graph tags", () => {
     renderPage();
 
-    expect(document.title).toBe("Page not found — Creator League");
+    expect(document.title).toBe("Page not found — Builder");
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
     expect(document.querySelector('link[rel="canonical"]')).toBeNull();
     expect(document.querySelector('meta[property="og:title"]')).toBeNull();

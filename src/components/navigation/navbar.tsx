@@ -52,7 +52,7 @@ export function Navbar() {
           type="button"
           onClick={() => navigateToTarget({ type: "home-top" })}
           className="flex cursor-pointer items-center gap-2 rounded-md text-base font-semibold tracking-tight"
-          aria-label="Creator League — go to homepage"
+          aria-label="Builder — go to homepage"
         >
           <BrandMark />
         </button>

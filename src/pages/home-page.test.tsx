@@ -44,7 +44,7 @@ describe("HomePage: Task 46 consolidation — Projects, Creators, Pricing sectio
 
     expect(
       screen.getByText(
-        "Creator League brings brands and creators together to coordinate campaign briefs, content creation, submissions, and approvals.",
+        "Builder brings brands and creators together to coordinate campaign briefs, content creation, submissions, and approvals.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Submit a brief")).toBeInTheDocument();
@@ -55,7 +55,7 @@ describe("HomePage: Task 46 consolidation — Projects, Creators, Pricing sectio
 
     expect(
       screen.getByText(
-        "Creator League gives creators a place to discover campaign opportunities, apply to participate, submit their work, and follow review and payment-status updates.",
+        "Builder gives creators a place to discover campaign opportunities, apply to participate, submit their work, and follow review and payment-status updates.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /join as a creator/i })).toBeInTheDocument();
@@ -67,7 +67,7 @@ describe("HomePage: Task 46 consolidation — Projects, Creators, Pricing sectio
     expect(screen.getByText("Campaign pricing")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Every campaign starts with understanding what the brand wants to achieve. Get in touch with Creator League to discuss your campaign requirements.",
+        "Every campaign starts with understanding what the brand wants to achieve. Get in touch with Builder to discuss your campaign requirements.",
       ),
     ).toBeInTheDocument();
     const cta = screen.getByRole("button", { name: "Discuss Your Campaign" });
@@ -195,7 +195,7 @@ describe("HomePage: SEO metadata (Task 44)", () => {
   it("sets an indexable title/description and a canonical + Open Graph tags for the real production origin", () => {
     renderPage();
 
-    expect(document.title).toBe("Creator League — Creator Marketing & Campaign Management");
+    expect(document.title).toBe("Builder — Creator Marketing & Campaign Management");
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index, follow");
     expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
       "https://akhlaqaliorakzai.github.io/",

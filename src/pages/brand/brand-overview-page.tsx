@@ -89,7 +89,7 @@ export default function BrandOverviewPage() {
   const hasPendingActions = pendingDrafts > 0 || pendingChanges > 0 || pendingSubmissions > 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
@@ -136,7 +136,7 @@ export default function BrandOverviewPage() {
               >
                 <span>
                   {pendingChanges} campaign{pendingChanges === 1 ? "" : "s"} with changes requested by the
-                  Creator League team
+                  Builder team
                 </span>
                 <span className="text-accent-violet">Edit and resubmit →</span>
               </Link>
@@ -156,19 +156,22 @@ export default function BrandOverviewPage() {
         </Card>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile icon={Briefcase} label="Total campaigns" value={String(stats.totalCampaigns)} />
-        <StatTile icon={Send} label="Active campaigns" value={String(stats.activeCampaigns)} />
-        <StatTile icon={CheckCircle2} label="Completed campaigns" value={String(stats.completedCampaigns)} />
-        <StatTile icon={Users} label="Participating creators" value={String(stats.participatingCreators)} />
-        <StatTile icon={FileCheck2} label="Awaiting your review" value={String(stats.submissionsAwaitingReview)} />
-        <StatTile icon={CheckCircle2} label="Approved submissions" value={String(stats.approvedSubmissions)} />
-        <StatTile icon={XCircle} label="Rejected submissions" value={String(stats.rejectedSubmissions)} />
-        <StatTile icon={ListChecks} label="Total deliverables" value={String(stats.totalDeliverables)} />
-      </div>
+      {/*
+        Primary metric: "Active campaigns" is the headline "what's actually
+        running right now" number for a brand — everything else (totals,
+        completed, submission counts) is either historical or detail that
+        belongs in the compact row below, not competing for top billing.
+      */}
+      <StatTile
+        featured
+        icon={Send}
+        label="Active campaigns"
+        value={String(stats.activeCampaigns)}
+        sublabel={`${stats.totalCampaigns} total campaign${stats.totalCampaigns === 1 ? "" : "s"} created`}
+      />
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="flex flex-col gap-3 p-5">
+        <Card elevated className="flex min-w-0 flex-col gap-3 p-5">
           <h2 className="text-lg font-semibold">Recent campaigns</h2>
           {stats.recentCampaigns.length === 0 ? (
             <EmptyState icon={Briefcase} title="No campaigns yet" description="Create your first campaign to see it here." />
@@ -180,7 +183,7 @@ export default function BrandOverviewPage() {
                   to={APP_ROUTES.brand.campaignDetail(c.id)}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-2 hover:bg-surface-hover"
                 >
-                  <span className="truncate text-sm font-medium">{c.title}</span>
+                  <span className="min-w-0 truncate text-sm font-medium">{c.title}</span>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <CampaignStatusBadge status={c.status} />
                     {c.reviewStatus && <CampaignReviewStatusBadge reviewStatus={c.reviewStatus} />}
@@ -191,7 +194,7 @@ export default function BrandOverviewPage() {
           )}
         </Card>
 
-        <Card className="flex flex-col gap-3 p-5">
+        <Card elevated className="flex flex-col gap-3 p-5">
           <h2 className="text-lg font-semibold">Recent activity</h2>
           {activity === null ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
@@ -213,6 +216,24 @@ export default function BrandOverviewPage() {
           )}
         </Card>
       </div>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Campaign &amp; submission totals</h2>
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
+          <StatTile icon={Briefcase} label="Total campaigns" value={String(stats.totalCampaigns)} />
+          <StatTile icon={CheckCircle2} label="Completed" value={String(stats.completedCampaigns)} />
+          <StatTile icon={Users} label="Participating creators" value={String(stats.participatingCreators)} />
+          <StatTile
+            icon={FileCheck2}
+            label="Awaiting your review"
+            value={String(stats.submissionsAwaitingReview)}
+            tone={stats.submissionsAwaitingReview > 0 ? "warning" : "default"}
+          />
+          <StatTile icon={CheckCircle2} label="Approved submissions" value={String(stats.approvedSubmissions)} />
+          <StatTile icon={XCircle} label="Rejected submissions" value={String(stats.rejectedSubmissions)} />
+          <StatTile icon={ListChecks} label="Total deliverables" value={String(stats.totalDeliverables)} />
+        </div>
+      </section>
     </div>
   );
 }

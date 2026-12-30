@@ -43,7 +43,7 @@ export function CreatorsSection() {
           <SectionHeading
             eyebrow="For creators"
             title="Great campaigns start with great creators"
-            description="Creator League gives creators a place to discover campaign opportunities, apply to participate, submit their work, and follow review and payment-status updates."
+            description="Builder gives creators a place to discover campaign opportunities, apply to participate, submit their work, and follow review and payment-status updates."
           />
           <Button
             size="lg"

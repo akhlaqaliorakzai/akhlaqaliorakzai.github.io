@@ -55,54 +55,70 @@ export default function CreatorOverviewPage() {
   if (!stats) return <PageLoader />;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
         <p className="mt-1 text-sm text-muted-foreground">Your campaign activity at a glance.</p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/*
+        Primary metric: "Accepted campaigns" is the headline "how much am I
+        actually doing right now" number for a creator — the other six
+        counts are either upstream of it (available/pending, still just
+        opportunities) or downstream per-deliverable detail (the pipeline
+        section below). My Campaigns lists exactly these accepted campaigns,
+        so the link target is real and exact, same as before.
+      */}
+      <StatTile
+        featured
+        icon={CheckCircle2}
+        label="Accepted campaigns"
+        value={String(stats.acceptedCampaigns)}
+        sublabel="Campaigns you're actively part of right now"
+        href={APP_ROUTES.creator.campaignsTab("mine")}
+      />
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Submission pipeline</h2>
         {/*
-          Available campaigns is exactly what the Discover tab (the
-          Campaigns page's default) shows.
+          Same four counts as before, same reasoning for why none of them
+          link anywhere (no cross-campaign list exists for any of these —
+          each is only visible inside an individual campaign's detail page,
+          and My Campaigns shows participation status, not deliverable
+          review status). "Changes requested" gets the warning tone when
+          non-zero since it's the one state that genuinely needs the
+          creator to go do something, not just wait.
         */}
-        <StatTile
-          icon={Briefcase}
-          label="Available campaigns"
-          value={String(stats.availableCampaigns)}
-          href={APP_ROUTES.creator.campaigns}
-        />
-        {/* My Applications lists every application with its status, including pending ones. */}
-        <StatTile
-          icon={Clock}
-          label="Pending applications"
-          value={String(stats.pendingApplications)}
-          href={APP_ROUTES.creator.campaignsTab("applications")}
-        />
-        {/* My Campaigns lists exactly the campaigns this creator was accepted into. */}
-        <StatTile
-          icon={CheckCircle2}
-          label="Accepted campaigns"
-          value={String(stats.acceptedCampaigns)}
-          href={APP_ROUTES.creator.campaignsTab("mine")}
-        />
-        {/*
-          The remaining four stats are per-deliverable submission review
-          stages, each only visible inside an individual campaign's detail
-          page — there is no cross-campaign list of "submissions awaiting
-          admin review" (or with-brand / approved / changes-requested) for
-          a creator to link to. My Campaigns doesn't surface these either
-          (it shows participation status, not deliverable review status),
-          so linking there wouldn't actually show the creator what they
-          clicked for. Per the instruction not to invent a destination,
-          these stay plain, non-interactive tiles — exactly how every other
-          StatTile usage in this app already renders without an `href`.
-        */}
-        <StatTile icon={Send} label="Awaiting admin review" value={String(stats.awaitingAdminReview)} />
-        <StatTile icon={Users} label="With brand for review" value={String(stats.withBrandForReview)} />
-        <StatTile icon={FileCheck2} label="Approved submissions" value={String(stats.approvedSubmissions)} />
-        <StatTile icon={RotateCcw} label="Changes requested" value={String(stats.changesRequested)} />
-      </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile icon={Send} label="Awaiting admin review" value={String(stats.awaitingAdminReview)} />
+          <StatTile icon={Users} label="With brand for review" value={String(stats.withBrandForReview)} />
+          <StatTile icon={FileCheck2} label="Approved submissions" value={String(stats.approvedSubmissions)} />
+          <StatTile
+            icon={RotateCcw}
+            label="Changes requested"
+            value={String(stats.changesRequested)}
+            tone={stats.changesRequested > 0 ? "warning" : "default"}
+          />
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Find more campaigns</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <StatTile
+            icon={Briefcase}
+            label="Available campaigns"
+            value={String(stats.availableCampaigns)}
+            href={APP_ROUTES.creator.campaigns}
+          />
+          <StatTile
+            icon={Clock}
+            label="Pending applications"
+            value={String(stats.pendingApplications)}
+            href={APP_ROUTES.creator.campaignsTab("applications")}
+          />
+        </div>
+      </section>
     </div>
   );
 }

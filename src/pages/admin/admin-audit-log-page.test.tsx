@@ -85,14 +85,18 @@ describe("AdminAuditLogPage: initial loading and rendering", () => {
     );
     render(<AdminAuditLogPage />);
 
-    expect(await screen.findByText("admin@example.com (admin) · Campaign #12345678")).toBeInTheDocument();
+    // Actor and Target are now separate table columns rather than one
+    // combined string, so each is checked independently.
+    expect(await screen.findByText("admin@example.com (admin)")).toBeInTheDocument();
+    expect(screen.getByText("Campaign #12345678")).toBeInTheDocument();
   });
 
   it("appends only the target type, with no id suffix, when targetId is null", async () => {
     mockedService.listAuditLog.mockResolvedValueOnce(page([entry({ targetType: "Campaign", targetId: null })]));
     render(<AdminAuditLogPage />);
 
-    expect(await screen.findByText("admin@example.com (admin) · Campaign")).toBeInTheDocument();
+    expect(await screen.findByText("admin@example.com (admin)")).toBeInTheDocument();
+    expect(screen.getByText("Campaign")).toBeInTheDocument();
   });
 
   it("renders metadata as inline JSON when non-empty", async () => {

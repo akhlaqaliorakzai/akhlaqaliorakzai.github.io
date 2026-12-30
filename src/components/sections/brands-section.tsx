@@ -41,7 +41,7 @@ export function BrandsSection() {
             <SectionHeading
               eyebrow="For Brands"
               title="Turn your campaign ideas into creator partnerships."
-              description="Creator League's team scopes and manages your campaign for you, working with creators who've already been through our profile review — so you're not left coordinating it alone."
+              description="Builder's team scopes and manages your campaign for you, working with creators who've already been through our profile review — so you're not left coordinating it alone."
             />
             <Button
               size="lg"

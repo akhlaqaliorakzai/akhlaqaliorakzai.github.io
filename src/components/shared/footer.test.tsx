@@ -40,7 +40,7 @@ describe("Footer: same-page scroll targets remain buttons", () => {
 
   it("keeps the footer brand mark (home-top) as a button", () => {
     renderFooter();
-    expect(screen.getByRole("button", { name: /creator league/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /builder/i })).toBeInTheDocument();
   });
 });
 

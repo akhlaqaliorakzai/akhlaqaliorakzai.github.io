@@ -57,7 +57,7 @@ export default function BrandProfilePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Your company and contact details, shown to Creator League's team and reflected on any
+          Your company and contact details, shown to Builder's team and reflected on any
           campaigns you create.
         </p>
       </div>

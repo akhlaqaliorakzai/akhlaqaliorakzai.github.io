@@ -148,7 +148,7 @@ describe("LoginPage: SEO metadata (Task 44)", () => {
   it("is noindex, follow, with no canonical/Open Graph tags", () => {
     renderLoginPage();
 
-    expect(document.title).toBe("Sign in — Creator League");
+    expect(document.title).toBe("Sign in — Builder");
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, follow");
     expect(document.querySelector('link[rel="canonical"]')).toBeNull();
   });

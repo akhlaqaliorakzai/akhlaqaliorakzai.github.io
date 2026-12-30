@@ -42,7 +42,7 @@ describe("TrackingPage: SEO metadata (Task 44)", () => {
   it("is indexable, with a canonical URL and a description that doesn't imply a live public dashboard", () => {
     renderPage();
 
-    expect(document.title).toBe("Campaign Tracking — Creator League");
+    expect(document.title).toBe("Campaign Tracking — Builder");
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index, follow");
     expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
       "https://akhlaqaliorakzai.github.io/tracking",

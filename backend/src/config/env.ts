@@ -20,6 +20,16 @@ const envSchema = z.object({
   /// "sync from YouTube" feature is cleanly disabled rather than the
   /// server failing to start.
   YOUTUBE_API_KEY: z.string().trim().min(1).optional(),
+
+  /// Optional, default "local" — selects the payment-evidence storage
+  /// backend (see utils/file-storage.ts). "local" keeps files on local
+  /// disk, which is what local development and the test suite need, since
+  /// neither has (or should require) Netlify credentials. Set to
+  /// "netlify-blobs" only in the deployed Netlify Function's own
+  /// environment, where Netlify Functions provide no persistent local
+  /// filesystem at all — Netlify Blobs (included on every plan, no
+  /// separate bill) is used there instead.
+  STORAGE_DRIVER: z.enum(["local", "netlify-blobs"]).default("local"),
 });
 
 /**

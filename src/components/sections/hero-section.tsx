@@ -52,10 +52,14 @@ export function HeroSection() {
             <span className="text-gradient">without the spreadsheet chaos</span>
           </h1>
 
+          <p className="text-gradient text-balance text-sm font-semibold italic sm:text-base">
+            We grow block by block.
+          </p>
+
           <p className="max-w-xl text-balance text-lg leading-relaxed text-muted-foreground">
-            Creator League is a workspace for brands and creators to run Web3 creator campaigns —
-            pick a lineup, review and approve content, and keep payment status in one place,
-            instead of spreadsheets, DMs, and wallet screenshots.
+            Builder is a workspace for brands and creators to run Web3 creator campaigns — pick a
+            lineup, review and approve content, and keep payment status in one place, instead of
+            spreadsheets, DMs, and wallet screenshots.
           </p>
 
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -96,7 +100,7 @@ export function HeroSection() {
           <div className="animate-float pointer-events-none absolute -bottom-10 -left-6 h-12 w-12 rounded-full bg-gradient-to-br from-accent-fuchsia to-accent-violet opacity-70" />
 
           <div className="border-gradient relative rounded-xl p-6 shadow-2xl">
-            <p className="text-sm text-muted-foreground">How a campaign moves through Creator League</p>
+            <p className="text-sm text-muted-foreground">How a campaign moves through Builder</p>
 
             <div className="mt-6 flex flex-col gap-4">
               {WORKFLOW_STEPS.map((step, index) => (

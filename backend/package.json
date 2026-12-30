@@ -19,6 +19,7 @@
     "bootstrap:admin": "dotenv -e .env -- tsx scripts/bootstrap-admin.ts"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.15",
     "@prisma/client": "6.12.0",
     "argon2": "^0.41.1",
     "connect-pg-simple": "^10.0.0",

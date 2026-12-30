@@ -150,6 +150,19 @@ didn't, so this local-disk abstraction was built with the explicit, documented p
 real private object store later (every call site goes through `file-storage.ts`'s three functions —
 swapping the implementation doesn't touch route/service code).
 
+**Update (Netlify Functions deployment readiness):** that swap has happened. `file-storage.ts` now
+picks one of two backends at runtime via `env.STORAGE_DRIVER` — `"local"` (default, unchanged
+behavior above, required for local dev and the test suite, neither of which has or needs Netlify
+credentials) or `"netlify-blobs"` (Netlify's own free, site-wide persistent object store via
+`getStore()`, set only in the deployed Netlify Function's own environment, which has no persistent
+local filesystem at all). `MAX_EVIDENCE_FILE_BYTES` was reassessed from 10 MB down to 4 MB to stay
+safely under Netlify classic Functions' ~6 MB response ceiling once base64 encoding (~1.33x) is
+applied to a binary download. A missing object under either driver (including the three
+pre-existing local-disk-only records that were never and will never be copied into Blobs) now
+surfaces as a clean `404 "This file is no longer available."`, never a crash or fabricated content.
+See `backend/tests/file-storage.test.ts` (local driver) and `backend/tests/file-storage-blobs.test.ts`
+(netlify-blobs driver, `@netlify/blobs` fully mocked — no real credentials or network ever used).
+
 ## 8. Bank transfer instructions
 
 Admin-managed per currency (`BankInstructions`, `currency` unique). **No account was invented** —

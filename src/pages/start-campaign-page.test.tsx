@@ -100,7 +100,7 @@ describe("StartCampaignPage: SEO metadata (Task 44)", () => {
   it("is indexable, with a canonical URL and a description that never claims the inquiry creates a campaign or guarantees a response", () => {
     renderPage();
 
-    expect(document.title).toBe("Start a Campaign — Creator League");
+    expect(document.title).toBe("Start a Campaign — Builder");
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index, follow");
     expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
       "https://akhlaqaliorakzai.github.io/start-campaign",

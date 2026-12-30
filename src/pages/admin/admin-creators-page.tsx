@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SocialAccountStatusBadge } from "@/features/social/components/social-account-status-badge";
 import { CAMPAIGN_PLATFORM_META, CAMPAIGN_PLATFORM_OPTIONS } from "@/constants/campaign-platforms";
 import { APP_ROUTES } from "@/constants/app-routes";
@@ -80,7 +81,7 @@ export default function AdminCreatorsPage() {
         </p>
       </div>
 
-      <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+      <Card elevated className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -142,9 +143,9 @@ export default function AdminCreatorsPage() {
           isActionLoading={isRetrying}
         />
       ) : loading ? (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 rounded-xl" />
+            <Skeleton key={i} className="h-11 w-full rounded-lg" />
           ))}
         </div>
       ) : !result || result.items.length === 0 ? (
@@ -164,26 +165,47 @@ export default function AdminCreatorsPage() {
               </Button>
             </div>
           )}
-          <div className="flex flex-col gap-2.5">
-            {result.items.map((creator) => (
-              <Link key={creator.id} to={APP_ROUTES.admin.creatorDetail(creator.id)}>
-                <Card className="flex flex-col gap-2 p-4 transition-colors hover:border-accent-violet/40 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{creator.displayName}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {creator.user.email} · {creator.countryRegion ?? "Region not set"} · Joined{" "}
-                      {formatDate(creator.createdAt)}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {creator.socialAccounts.map((account) => (
-                      <SocialAccountStatusBadge key={account.id} status={account.status} />
-                    ))}
-                  </div>
-                </Card>
-              </Link>
-            ))}
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Creator</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead className="hidden md:table-cell">Region</TableHead>
+                <TableHead className="hidden lg:table-cell">Joined</TableHead>
+                <TableHead>Platforms</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.items.map((creator) => (
+                <TableRow key={creator.id}>
+                  <TableCell className="max-w-[12rem]">
+                    <Link
+                      to={APP_ROUTES.admin.creatorDetail(creator.id)}
+                      className="block truncate font-medium hover:text-accent-violet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                    >
+                      {creator.displayName}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="max-w-[16rem] truncate text-muted-foreground">
+                    {creator.user.email}
+                  </TableCell>
+                  <TableCell className="hidden text-muted-foreground md:table-cell">
+                    {creator.countryRegion ?? "Region not set"}
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                    {formatDate(creator.createdAt)}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1.5">
+                      {creator.socialAccounts.map((account) => (
+                        <SocialAccountStatusBadge key={account.id} status={account.status} />
+                      ))}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           <Pagination page={result.page} totalPages={result.totalPages} onPageChange={setPage} />
         </>
       )}

@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CampaignStatusBadge } from "@/features/campaign-management/components/campaign-status-badge";
 import { CampaignReviewStatusBadge } from "@/features/campaign-management/components/campaign-review-status-badge";
 import { APP_ROUTES } from "@/constants/app-routes";
@@ -80,7 +81,7 @@ export default function AdminCampaignsPage() {
         </Button>
       </div>
 
-      <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+      <Card elevated className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -126,9 +127,9 @@ export default function AdminCampaignsPage() {
       </Card>
 
       {loading ? (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 rounded-xl" />
+            <Skeleton key={i} className="h-11 w-full rounded-lg" />
           ))}
         </div>
       ) : hasError && !result ? (
@@ -153,24 +154,43 @@ export default function AdminCampaignsPage() {
               </Button>
             </div>
           )}
-          <div className="flex flex-col gap-2.5">
-            {result.items.map((campaign) => (
-              <Link key={campaign.id} to={APP_ROUTES.admin.campaignDetail(campaign.id)}>
-                <Card className="flex flex-col gap-2 p-4 transition-colors hover:border-accent-violet/40 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-medium">{campaign.title}</p>
-                      <CampaignStatusBadge status={campaign.status} />
-                      {campaign.reviewStatus && <CampaignReviewStatusBadge reviewStatus={campaign.reviewStatus} />}
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {campaign.brand?.companyName ?? "—"} · Created {formatDate(campaign.createdAt)}
-                    </p>
-                  </div>
-                </Card>
-              </Link>
-            ))}
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Campaign</TableHead>
+                <TableHead className="hidden sm:table-cell">Brand</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden md:table-cell">Review</TableHead>
+                <TableHead className="hidden lg:table-cell">Created</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.items.map((campaign) => (
+                <TableRow key={campaign.id}>
+                  <TableCell className="max-w-[14rem]">
+                    <Link
+                      to={APP_ROUTES.admin.campaignDetail(campaign.id)}
+                      className="block truncate font-medium hover:text-accent-violet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                    >
+                      {campaign.title}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="hidden max-w-[10rem] truncate text-muted-foreground sm:table-cell">
+                    {campaign.brand?.companyName ?? "—"}
+                  </TableCell>
+                  <TableCell>
+                    <CampaignStatusBadge status={campaign.status} />
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">
+                    {campaign.reviewStatus ? <CampaignReviewStatusBadge reviewStatus={campaign.reviewStatus} /> : <span className="text-muted-foreground">—</span>}
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                    {formatDate(campaign.createdAt)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           <Pagination page={result.page} totalPages={result.totalPages} onPageChange={setPage} />
         </>
       )}

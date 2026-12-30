@@ -22,7 +22,7 @@ export function FinalCtaSection() {
             </h2>
             <p className="max-w-xl text-balance text-base text-muted-foreground sm:text-lg">
               Brands can start a conversation about a campaign. Creators can register directly and
-              join the league.
+              start building.
             </p>
             <Button
               size="lg"

@@ -31,7 +31,7 @@ export default function BrandCampaignNewPage() {
         <h1 className="text-2xl font-semibold tracking-tight">New campaign</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Save a draft now and come back to finish it — only the title is required to start. Submit it for the
-          Creator League team's review once it's ready.
+          Builder team's review once it's ready.
         </p>
       </div>
 

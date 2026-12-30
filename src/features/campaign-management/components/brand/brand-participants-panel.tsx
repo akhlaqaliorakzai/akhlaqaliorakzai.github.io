@@ -56,7 +56,7 @@ export function BrandParticipantsPanel({ campaignId }: { campaignId: string }) {
   if (participants === null) return <Skeleton className="h-24 rounded-xl" />;
 
   if (participants.length === 0) {
-    return <EmptyState icon={Users} title="No creators assigned yet" description="The Creator League team manages who joins this campaign." />;
+    return <EmptyState icon={Users} title="No creators assigned yet" description="The Builder team manages who joins this campaign." />;
   }
 
   return (

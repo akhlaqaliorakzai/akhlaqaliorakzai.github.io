@@ -14,9 +14,9 @@ import { useDocumentMeta } from "@/hooks/use-document-meta";
 export default function HomePage() {
   useConsumeScrollTarget();
   useDocumentMeta({
-    title: "Creator League — Creator Marketing & Campaign Management",
+    title: "Builder — Creator Marketing & Campaign Management",
     description:
-      "Creator League — A workspace for brands and creators to run Web3 creator campaigns: pick a lineup, approve content, and track payment status in one place.",
+      "Builder — A workspace for brands and creators to run Web3 creator campaigns: pick a lineup, approve content, and track payment status in one place.",
     canonicalPath: "/",
     openGraph: true,
   });

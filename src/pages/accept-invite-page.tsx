@@ -30,8 +30,8 @@ export default function AcceptInvitePage() {
   // metadata (no canonical/og:url here either, since this is a one-time,
   // sensitive link that should never be treated as a public destination).
   useDocumentMeta({
-    title: "Accept Invitation — Creator League",
-    description: "Activate your Creator League brand account.",
+    title: "Accept Invitation — Builder",
+    description: "Activate your Builder brand account.",
     robots: "noindex, nofollow",
   });
 
@@ -75,7 +75,7 @@ export default function AcceptInvitePage() {
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-6 text-center">
         <h1 className="text-xl font-semibold">This invitation link is invalid or has expired</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
-          Ask the Creator League team for a new invitation link.
+          Ask the Builder team for a new invitation link.
         </p>
         <Button asChild className="mt-2">
           <Link to={ROUTES.home}>Back to homepage</Link>

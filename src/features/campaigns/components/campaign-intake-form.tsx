@@ -26,7 +26,7 @@ export function CampaignIntakeForm() {
         </span>
         <h2 className="text-xl font-semibold">Inquiry submitted successfully</h2>
         <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-          Thank you for contacting Creator League. Your campaign inquiry has been received and is
+          Thank you for contacting Builder. Your campaign inquiry has been received and is
           available for review by our team.
         </p>
         <p className="font-mono text-xs text-muted-foreground">Reference {inquiryId}</p>

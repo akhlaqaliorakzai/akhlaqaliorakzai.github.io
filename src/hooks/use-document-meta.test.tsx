@@ -63,15 +63,18 @@ describe("useDocumentMeta: canonical and Open Graph", () => {
       "https://akhlaqaliorakzai.github.io/start-campaign",
     );
     expect(document.querySelector('meta[property="og:type"]')?.getAttribute("content")).toBe("website");
-    expect(document.querySelector('meta[name="twitter:card"]')?.getAttribute("content")).toBe("summary");
+    expect(document.querySelector('meta[name="twitter:card"]')?.getAttribute("content")).toBe("summary_large_image");
   });
 
-  it("never renders an og:image or twitter:image tag (no suitable asset exists)", () => {
+  it("renders the Builder banner as og:image/twitter:image with its real dimensions", () => {
     render(
       <Page title="T" description="D" canonicalPath="/" openGraph={true} />,
     );
-    expect(document.querySelector('meta[property="og:image"]')).toBeNull();
-    expect(document.querySelector('meta[name="twitter:image"]')).toBeNull();
+    const expectedImageUrl = "https://akhlaqaliorakzai.github.io/brand/builder-x-banner.jpeg";
+    expect(document.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe(expectedImageUrl);
+    expect(document.querySelector('meta[property="og:image:width"]')?.getAttribute("content")).toBe("1500");
+    expect(document.querySelector('meta[property="og:image:height"]')?.getAttribute("content")).toBe("500");
+    expect(document.querySelector('meta[name="twitter:image"]')?.getAttribute("content")).toBe(expectedImageUrl);
   });
 
   it("omits canonical and Open Graph entirely for a noindex page (canonicalPath not provided)", () => {

@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { PageLoader } from "@/components/shared/page-loader";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatTile } from "@/features/tracking/components/stat-tile";
 import { InvoiceStatusBadge } from "@/features/billing/components/invoice-status-badge";
 import { APP_ROUTES } from "@/constants/app-routes";
@@ -122,7 +123,7 @@ export default function BrandBillingPage() {
         <p className="text-sm text-muted-foreground">You have no outstanding balance.</p>
       )}
 
-      <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+      <Card elevated className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -165,12 +166,12 @@ export default function BrandBillingPage() {
           isActionLoading={isListRetrying}
         />
       ) : result === null ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
+        <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
+          <Skeleton className="h-11 w-full rounded-lg" />
+          <Skeleton className="h-11 w-full rounded-lg" />
         </div>
       ) : result.items.length === 0 ? (
-        <EmptyState icon={Receipt} title="No invoices yet" description="Invoices the Creator League team issues to you will appear here." />
+        <EmptyState icon={Receipt} title="No invoices yet" description="Invoices the Builder team issues to you will appear here." />
       ) : (
         <>
           {hasListError && (
@@ -182,31 +183,48 @@ export default function BrandBillingPage() {
               </Button>
             </div>
           )}
-          <div className="flex flex-col gap-2.5">
-            {result.items.map((invoice: Invoice) => (
-              <Link key={invoice.id} to={APP_ROUTES.brand.billingInvoiceDetail(invoice.id)}>
-                <Card className="flex flex-col gap-2 p-4 transition-colors hover:border-accent-violet/40 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-medium">{invoice.invoiceNumber}</p>
-                      <InvoiceStatusBadge status={invoice.effectiveStatus} />
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {invoice.campaign ? `${invoice.campaign.title} · ` : ""}Issued {invoice.issueDate ? formatDate(invoice.issueDate) : "—"}
-                    </p>
-                  </div>
-                  <div className="text-right text-sm">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Invoice</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden sm:table-cell">Campaign</TableHead>
+                <TableHead className="hidden lg:table-cell">Issued</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.items.map((invoice: Invoice) => (
+                <TableRow key={invoice.id}>
+                  <TableCell className="max-w-[10rem]">
+                    <Link
+                      to={APP_ROUTES.brand.billingInvoiceDetail(invoice.id)}
+                      className="block truncate font-medium hover:text-accent-violet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                    >
+                      {invoice.invoiceNumber}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <InvoiceStatusBadge status={invoice.effectiveStatus} />
+                  </TableCell>
+                  <TableCell className="hidden max-w-[12rem] truncate text-muted-foreground sm:table-cell">
+                    {invoice.campaign?.title ?? "—"}
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                    {invoice.issueDate ? formatDate(invoice.issueDate) : "—"}
+                  </TableCell>
+                  <TableCell className="text-right">
                     <p className="font-medium">{formatCents(invoice.totalAmountCents, invoice.currency)}</p>
                     {invoice.outstandingCents > 0 && (
                       <p className="text-xs text-muted-foreground">
                         {formatCents(invoice.outstandingCents, invoice.currency)} outstanding
                       </p>
                     )}
-                  </div>
-                </Card>
-              </Link>
-            ))}
-          </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           <Pagination page={result.page} totalPages={result.totalPages} onPageChange={setPage} />
         </>
       )}

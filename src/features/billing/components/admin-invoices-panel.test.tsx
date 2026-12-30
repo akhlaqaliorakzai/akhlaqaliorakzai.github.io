@@ -85,7 +85,11 @@ describe("AdminInvoicesPanel: successful rendering", () => {
     mockedService.list.mockResolvedValueOnce(page([invoice({ brand: undefined })]));
     renderPanel();
 
-    expect(await screen.findByText(/— · Created/)).toBeInTheDocument();
+    await screen.findByText("INV-2026-0001");
+    // Brand and the "Created" date are now separate table columns rather
+    // than one combined caption string, so each is checked independently.
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText(/Created/)).toBeInTheDocument();
   });
 
   it("never shows an outstanding-balance line for a DRAFT invoice even if outstandingCents is positive", async () => {

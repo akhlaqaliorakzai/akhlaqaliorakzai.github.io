@@ -63,9 +63,9 @@ export function BrandReviewControls({ campaign, reviews, onChanged }: BrandRevie
           <h2 className="text-lg font-semibold">Review status</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {campaign.reviewStatus === "DRAFT" && "Not yet submitted. Finish filling in the campaign, then submit for review."}
-            {campaign.reviewStatus === "PENDING_REVIEW" && "Waiting on the Creator League team to review this campaign."}
+            {campaign.reviewStatus === "PENDING_REVIEW" && "Waiting on the Builder team to review this campaign."}
             {campaign.reviewStatus === "CHANGES_REQUESTED" && "Changes were requested — edit the campaign below, then resubmit."}
-            {campaign.reviewStatus === "APPROVED" && "Approved. The Creator League team will activate it when ready."}
+            {campaign.reviewStatus === "APPROVED" && "Approved. The Builder team will activate it when ready."}
             {campaign.reviewStatus === "REJECTED" && "This campaign was not approved."}
           </p>
         </div>

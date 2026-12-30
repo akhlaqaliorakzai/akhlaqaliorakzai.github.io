@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Container } from "@/components/shared/container";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FieldError } from "@/components/shared/field-error";
@@ -26,8 +27,8 @@ export default function LoginPage() {
   const location = useLocation();
   const providers = useAuthProviders();
   useDocumentMeta({
-    title: "Sign in — Creator League",
-    description: "Sign in to your Creator League creator, brand, or admin account.",
+    title: "Sign in — Builder",
+    description: "Sign in to your Builder creator, brand, or admin account.",
     robots: "noindex, follow",
   });
   const [serverError, setServerError] = useState<string | null>(null);
@@ -105,11 +106,7 @@ export default function LoginPage() {
             </div>
 
             <label className="flex w-fit cursor-pointer items-start gap-2.5 text-sm">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-accent-violet"
-                {...register("rememberMe")}
-              />
+              <Checkbox className="mt-0.5" {...register("rememberMe")} />
               <span>
                 Remember me
                 <span className="block text-xs text-muted-foreground">Keep me signed in on this device.</span>
@@ -143,7 +140,7 @@ export default function LoginPage() {
             <Link to={ROUTES.join} className="font-medium text-accent-violet hover:underline">
               Register here
             </Link>
-            . Brands are onboarded by invitation from the Creator League team — representing a
+            . Brands are onboarded by invitation from the Builder team — representing a
             brand?{" "}
             <Link to={ROUTES.startCampaign} className="font-medium text-accent-violet hover:underline">
               Start a campaign

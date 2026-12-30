@@ -32,7 +32,7 @@ export function CreatorRegisterForm() {
     setServerError(null);
     try {
       await registerCreator(values);
-      toast.success("Welcome to Creator League");
+      toast.success("Welcome to Builder");
       navigate(APP_ROUTES.creator.root, { replace: true });
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Something went wrong. Please try again.";

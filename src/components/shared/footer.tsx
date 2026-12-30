@@ -69,7 +69,7 @@ export function Footer() {
       </Container>
 
       <Container className="flex flex-col gap-2 border-t border-border-subtle py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-        <span>© 2026 Creator League. All rights reserved.</span>
+        <span>© 2026 Builder. All rights reserved.</span>
         <span>Built for brands and creators who'd rather ship than chase invoices.</span>
       </Container>
     </footer>

@@ -14,9 +14,9 @@ export default function JoinPage() {
   const navigate = useNavigate();
   const providers = useAuthProviders();
   useDocumentMeta({
-    title: "Join as a Creator — Creator League",
+    title: "Join as a Creator — Builder",
     description:
-      "Create a Creator League creator account. Brands are onboarded by invitation from our team, not self-registration.",
+      "Create a Builder creator account. Brands are onboarded by invitation from our team, not self-registration.",
     robots: "noindex, follow",
   });
 

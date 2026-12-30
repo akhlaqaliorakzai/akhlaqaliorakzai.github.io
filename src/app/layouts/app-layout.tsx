@@ -35,8 +35,8 @@ export function AppLayout() {
   // area is entirely auth-gated and was never in scope for per-page public
   // SEO treatment; it only needs to stay out of search results.
   useDocumentMeta({
-    title: "Creator League — Portal",
-    description: "Sign in to manage campaigns, creators, and payments on Creator League.",
+    title: "Builder — Portal",
+    description: "Sign in to manage campaigns, creators, and payments on Builder.",
     robots: "noindex, nofollow",
   });
 

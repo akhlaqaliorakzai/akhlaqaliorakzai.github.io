@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertCircle, FileText, Loader2, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Pagination } from "@/components/shared/pagination";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { InvoiceStatusBadge } from "./invoice-status-badge";
 import { APP_ROUTES } from "@/constants/app-routes";
 import { adminBillingService } from "@/services/admin-billing.service";
@@ -103,9 +103,9 @@ export function AdminInvoicesPanel() {
           isActionLoading={isRetrying}
         />
       ) : result === null ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
+        <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
+          <Skeleton className="h-11 w-full rounded-lg" />
+          <Skeleton className="h-11 w-full rounded-lg" />
         </div>
       ) : result.items.length === 0 ? (
         <EmptyState icon={FileText} title="No invoices yet" description="Create an invoice for a brand to get started." />
@@ -120,31 +120,48 @@ export function AdminInvoicesPanel() {
               </Button>
             </div>
           )}
-          <div className="flex flex-col gap-2.5">
-            {result.items.map((invoice: Invoice) => (
-              <Link key={invoice.id} to={APP_ROUTES.admin.billingInvoiceDetail(invoice.id)}>
-                <Card className="flex flex-col gap-2 p-4 transition-colors hover:border-accent-violet/40 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-medium">{invoice.invoiceNumber}</p>
-                      <InvoiceStatusBadge status={invoice.effectiveStatus} />
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {invoice.brand?.companyName ?? "—"} · Created {formatDate(invoice.createdAt)}
-                    </p>
-                  </div>
-                  <div className="text-right text-sm">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Invoice</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden sm:table-cell">Brand</TableHead>
+                <TableHead className="hidden lg:table-cell">Created</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.items.map((invoice: Invoice) => (
+                <TableRow key={invoice.id}>
+                  <TableCell className="max-w-[10rem]">
+                    <Link
+                      to={APP_ROUTES.admin.billingInvoiceDetail(invoice.id)}
+                      className="block truncate font-medium hover:text-accent-violet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                    >
+                      {invoice.invoiceNumber}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <InvoiceStatusBadge status={invoice.effectiveStatus} />
+                  </TableCell>
+                  <TableCell className="hidden max-w-[10rem] truncate text-muted-foreground sm:table-cell">
+                    {invoice.brand?.companyName ?? "—"}
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                    {formatDate(invoice.createdAt)}
+                  </TableCell>
+                  <TableCell className="text-right">
                     <p className="font-medium">{formatCents(invoice.totalAmountCents, invoice.currency)}</p>
                     {invoice.outstandingCents > 0 && invoice.status !== "DRAFT" && (
                       <p className="text-xs text-muted-foreground">
                         {formatCents(invoice.outstandingCents, invoice.currency)} outstanding
                       </p>
                     )}
-                  </div>
-                </Card>
-              </Link>
-            ))}
-          </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           <Pagination page={result.page} totalPages={result.totalPages} onPageChange={setPage} />
         </>
       )}

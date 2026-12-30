@@ -87,7 +87,7 @@ describe("AcceptInvitePage: SEO metadata (Task 44)", () => {
 
     await screen.findByLabelText("Password");
 
-    expect(document.title).toBe("Accept Invitation — Creator League");
+    expect(document.title).toBe("Accept Invitation — Builder");
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
     expect(document.querySelector('link[rel="canonical"]')).toBeNull();
     expect(document.querySelector('meta[property="og:url"]')).toBeNull();

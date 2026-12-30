@@ -34,7 +34,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: "Brands",
     question: "What platforms are supported for campaigns?",
     answer:
-      "Creator League supports X, YouTube, TikTok, Instagram, Farcaster, and Discord. You can require specific platforms per campaign, or leave it open to let creators apply with their strongest channel.",
+      "Builder supports X, YouTube, TikTok, Instagram, Farcaster, and Discord. You can require specific platforms per campaign, or leave it open to let creators apply with their strongest channel.",
   },
   {
     id: "faq_06",

@@ -234,7 +234,7 @@ export function BrandIntakeForm({ onSuccess }: { onSuccess: (inquiryId: string) 
       </div>
 
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Submitting this form sends your information to Creator League, where it's stored for
+        Submitting this form sends your information to Builder, where it's stored for
         review by authorized Admins. This does not create a Brand account or Campaign, and we
         don't currently guarantee a response timeframe.
       </p>

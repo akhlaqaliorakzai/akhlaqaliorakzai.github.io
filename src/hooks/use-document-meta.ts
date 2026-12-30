@@ -48,8 +48,16 @@ function removeCanonical() {
   document.querySelector(`link[rel="canonical"][${MARKER}]`)?.remove();
 }
 
-const OG_PROPERTIES = ["og:title", "og:description", "og:type", "og:url"];
-const TWITTER_NAMES = ["twitter:card", "twitter:title", "twitter:description"];
+// The original Builder X/Twitter banner (1500x500 -- see
+// public/brand/builder-x-banner.jpeg) is a suitable link-preview image:
+// it's on-brand, legible, and within normal card-image bounds, so it's
+// used here instead of omitting an image entirely.
+const OG_IMAGE_PATH = "/brand/builder-x-banner.jpeg";
+const OG_IMAGE_WIDTH = "1500";
+const OG_IMAGE_HEIGHT = "500";
+
+const OG_PROPERTIES = ["og:title", "og:description", "og:type", "og:url", "og:image", "og:image:width", "og:image:height"];
+const TWITTER_NAMES = ["twitter:card", "twitter:title", "twitter:description", "twitter:image"];
 
 function removeOpenGraph() {
   for (const property of OG_PROPERTIES) removeMeta("property", property);
@@ -95,15 +103,18 @@ export function useDocumentMeta({
       return;
     }
 
+    const imageUrl = `${PRODUCTION_ORIGIN}${OG_IMAGE_PATH}`;
+
     upsertMeta("property", "og:title", title);
     upsertMeta("property", "og:description", description);
     upsertMeta("property", "og:type", "website");
     upsertMeta("property", "og:url", canonicalUrl);
-    // twitter:card uses "summary" rather than "summary_large_image" since
-    // no suitable image asset exists to go with it (see §4 of the task —
-    // omitting image metadata entirely rather than inventing one).
-    upsertMeta("name", "twitter:card", "summary");
+    upsertMeta("property", "og:image", imageUrl);
+    upsertMeta("property", "og:image:width", OG_IMAGE_WIDTH);
+    upsertMeta("property", "og:image:height", OG_IMAGE_HEIGHT);
+    upsertMeta("name", "twitter:card", "summary_large_image");
     upsertMeta("name", "twitter:title", title);
     upsertMeta("name", "twitter:description", description);
+    upsertMeta("name", "twitter:image", imageUrl);
   }, [title, description, robots, canonicalPath, openGraph]);
 }

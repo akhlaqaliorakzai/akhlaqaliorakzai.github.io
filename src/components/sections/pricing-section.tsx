@@ -28,7 +28,7 @@ export function PricingSection() {
           fullWidth
           eyebrow="Campaign pricing"
           title="Let's find the right approach for your campaign"
-          description="Every campaign starts with understanding what the brand wants to achieve. Get in touch with Creator League to discuss your campaign requirements."
+          description="Every campaign starts with understanding what the brand wants to achieve. Get in touch with Builder to discuss your campaign requirements."
         />
 
         <Card className="mx-auto mt-6 flex max-w-xl flex-col items-center gap-4 p-6 text-center sm:mt-8 sm:p-8">

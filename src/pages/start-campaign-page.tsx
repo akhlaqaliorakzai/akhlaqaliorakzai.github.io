@@ -12,9 +12,9 @@ import { useDocumentMeta } from "@/hooks/use-document-meta";
  */
 export default function StartCampaignPage() {
   useDocumentMeta({
-    title: "Start a Campaign — Creator League",
+    title: "Start a Campaign — Builder",
     description:
-      "Tell Creator League about your brand's campaign goals. Submitting sends an inquiry for our team to review — it doesn't create a campaign or guarantee a response.",
+      "Tell Builder about your brand's campaign goals. Submitting sends an inquiry for our team to review — it doesn't create a campaign or guarantee a response.",
     canonicalPath: "/start-campaign",
     openGraph: true,
   });

@@ -5,7 +5,7 @@ import { useDocumentMeta } from "@/hooks/use-document-meta";
 
 export default function NotFoundPage() {
   useDocumentMeta({
-    title: "Page not found — Creator League",
+    title: "Page not found — Builder",
     description: "The page you're looking for doesn't exist or may have moved.",
     robots: "noindex, nofollow",
   });
@@ -16,7 +16,7 @@ export default function NotFoundPage() {
         404
       </span>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-        This page didn't make the league.
+        This page didn't make the cut.
       </h1>
       <p className="max-w-md text-muted-foreground">
         The page you're looking for doesn't exist or may have moved. Let's get you back on track.

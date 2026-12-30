@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AlertCircle, History, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { adminDirectoryService } from "@/services/admin-directory.service";
@@ -70,7 +71,7 @@ export default function AdminAuditLogPage() {
         </p>
       </div>
 
-      <Card className="p-4">
+      <Card elevated className="p-4">
         <Select
           value={action}
           onValueChange={(v) => {
@@ -102,9 +103,9 @@ export default function AdminAuditLogPage() {
           isActionLoading={isRetrying}
         />
       ) : result === null ? (
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
           {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 rounded-xl" />
+            <Skeleton key={i} className="h-11 w-full rounded-lg" />
           ))}
         </div>
       ) : result.items.length === 0 ? (
@@ -120,31 +121,53 @@ export default function AdminAuditLogPage() {
               </Button>
             </div>
           )}
-          <div className="flex flex-col gap-2">
-            {result.items.map((entry) => (
-              <Card key={entry.id} className="flex flex-col gap-1.5 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium">{actionLabel(entry.action)}</p>
-                  <p className="text-xs text-muted-foreground">{formatDate(entry.createdAt)}</p>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {entry.actor ? `${entry.actor.email} (${entry.actor.role.toLowerCase()})` : "System"}
-                  {entry.targetType && (
-                    <>
-                      {" "}
-                      · {entry.targetType}
-                      {entry.targetId && ` #${entry.targetId.slice(0, 8)}`}
-                    </>
-                  )}
-                </p>
-                {entry.metadata && Object.keys(entry.metadata).length > 0 && (
-                  <code className="mt-1 overflow-x-auto rounded-md bg-surface-elevated px-2.5 py-1.5 text-xs text-muted-foreground">
-                    {JSON.stringify(entry.metadata)}
-                  </code>
-                )}
-              </Card>
-            ))}
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Action</TableHead>
+                <TableHead>Actor</TableHead>
+                <TableHead className="hidden sm:table-cell">Target</TableHead>
+                <TableHead className="hidden md:table-cell">Date</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.items.map((entry) => {
+                const hasMetadata = entry.metadata && Object.keys(entry.metadata).length > 0;
+                return (
+                  <Fragment key={entry.id}>
+                    <TableRow className={hasMetadata ? "border-b-0" : undefined}>
+                      <TableCell className="font-medium">{actionLabel(entry.action)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                        {entry.actor ? `${entry.actor.email} (${entry.actor.role.toLowerCase()})` : "System"}
+                      </TableCell>
+                      <TableCell className="hidden text-muted-foreground sm:table-cell">
+                        {entry.targetType ? (
+                          <>
+                            {entry.targetType}
+                            {entry.targetId && ` #${entry.targetId.slice(0, 8)}`}
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden whitespace-nowrap text-muted-foreground md:table-cell">
+                        {formatDate(entry.createdAt)}
+                      </TableCell>
+                    </TableRow>
+                    {hasMetadata && (
+                      <TableRow>
+                        <TableCell colSpan={4} className="pt-0">
+                          <code className="block overflow-x-auto rounded-md bg-surface-elevated px-2.5 py-1.5 text-xs text-muted-foreground">
+                            {JSON.stringify(entry.metadata)}
+                          </code>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </TableBody>
+          </Table>
           <Pagination page={result.page} totalPages={result.totalPages} onPageChange={setPage} />
         </>
       )}
