@@ -29,13 +29,15 @@ export function FaqSection() {
         />
 
         <Tabs value={category} onValueChange={(value) => setCategory(value as FaqCategory | "All")} className="mt-6 flex flex-col items-center gap-6 sm:mt-8">
-          <TabsList>
-            {CATEGORIES.map((cat) => (
-              <TabsTrigger key={cat} value={cat}>
-                {cat}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          <div className="flex w-full justify-start overflow-x-auto sm:justify-center">
+            <TabsList className="shrink-0">
+              {CATEGORIES.map((cat) => (
+                <TabsTrigger key={cat} value={cat}>
+                  {cat}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
 
           <div className="w-full">
             <FaqAccordion items={items} />

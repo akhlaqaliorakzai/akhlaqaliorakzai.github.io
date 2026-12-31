@@ -36,32 +36,64 @@ export function GoogleSignInButton({ onCredential, backendEnabled, backendReason
   const { isReady, error } = useGoogleIdentityScript(scriptEnabled);
   const [exchangeError, setExchangeError] = React.useState<string | null>(null);
 
-  const handleCredential = React.useCallback(
-    async (response: { credential: string }) => {
-      setExchangeError(null);
-      try {
-        await onCredential(response.credential);
-      } catch (err) {
-        const message = err instanceof ApiError ? err.message : "Couldn't sign in with Google. Please try again.";
-        setExchangeError(message);
-        toast.error("Couldn't sign in with Google", { description: message });
-      }
-    },
-    [onCredential],
-  );
+  // Keeps the latest `onCredential` reachable from the stable GSI callback
+  // below without making the init effect depend on it. `onCredential` is
+  // just a prop reference — recreated by the parent on every one of its
+  // own renders (form validation, isSubmitting toggling, etc.) whether or
+  // not the parent memoizes it — and re-running
+  // `google.accounts.id.initialize()`/`renderButton()` on every one of
+  // those unrelated renders is exactly the bug this avoids. Assigning
+  // during render (not inside an effect) is deliberate and safe: the ref is
+  // never read during render, only later from inside the GSI callback.
+  const onCredentialRef = React.useRef(onCredential);
+  onCredentialRef.current = onCredential;
+
+  const handleCredential = React.useCallback(async (response: { credential: string }) => {
+    setExchangeError(null);
+    try {
+      await onCredentialRef.current(response.credential);
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Couldn't sign in with Google. Please try again.";
+      setExchangeError(message);
+      toast.error("Couldn't sign in with Google", { description: message });
+    }
+  }, []);
 
   React.useEffect(() => {
     if (!isReady || !CLIENT_ID || !buttonRef.current || !window.google) return;
     window.google.accounts.id.initialize({ client_id: CLIENT_ID, callback: handleCredential });
-    window.google.accounts.id.renderButton(buttonRef.current, {
-      type: "standard",
-      theme: "outline",
-      size: "large",
-      text: "continue_with",
-      shape: "rectangular",
-      width: "320",
-      logo_alignment: "left",
-    });
+
+    const container = buttonRef.current;
+    // `items-center` on this container's parent shrink-wraps the container
+    // itself to zero width before Google renders into it, so the width that
+    // actually reflects the real available space (net of the Card's own
+    // padding) is the *parent's* — the parent has no `items-center` of its
+    // own and stretches to fill it. GSI's `renderButton` only accepts a
+    // fixed pixel width (200-400, per Google's docs) — never a percentage —
+    // so a hardcoded value overflows a narrow Card at small viewports; this
+    // measures the real container instead. In jsdom (no layout), clientWidth
+    // is always 0, so `|| 320` preserves the previous fixed-width behavior
+    // for tests.
+    let lastRenderedWidth: number | null = null;
+    const render = () => {
+      const available = container.parentElement?.clientWidth || 320;
+      const width = Math.max(200, Math.min(400, Math.floor(available)));
+      if (width === lastRenderedWidth) return;
+      lastRenderedWidth = width;
+      window.google!.accounts.id.renderButton(container, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "rectangular",
+        width: String(width),
+        logo_alignment: "left",
+      });
+    };
+
+    render();
+    window.addEventListener("resize", render);
+    return () => window.removeEventListener("resize", render);
   }, [isReady, handleCredential]);
 
   if (!frontendConfigured) {

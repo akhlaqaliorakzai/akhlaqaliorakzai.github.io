@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -33,10 +33,10 @@ export default function LoginPage() {
   });
   const [serverError, setServerError] = useState<string | null>(null);
 
-  function goToPortal() {
+  const goToPortal = useCallback(() => {
     const redirectTo = (location.state as { from?: string } | null)?.from ?? APP_ROUTES.root;
     navigate(redirectTo, { replace: true });
-  }
+  }, [location, navigate]);
 
   const {
     register,
@@ -47,11 +47,19 @@ export default function LoginPage() {
 
   // Reads the checkbox's current value at call time rather than closing over
   // a stale one — Google's own button fires outside handleSubmit, so this
-  // is the one place "Remember me" applies to that flow too.
-  async function handleGoogleCredential(idToken: string) {
-    await loginWithGoogle(idToken, getValues("rememberMe"));
-    goToPortal();
-  }
+  // is the one place "Remember me" applies to that flow too. Memoized
+  // (stable unless loginWithGoogle/getValues/goToPortal themselves change —
+  // loginWithGoogle and getValues never do, see auth-provider.tsx and
+  // react-hook-form's own stable method references) so GoogleSignInButton's
+  // init effect doesn't see a new `onCredential` identity on every ordinary
+  // page re-render (typing, validation, isSubmitting toggling).
+  const handleGoogleCredential = useCallback(
+    async (idToken: string) => {
+      await loginWithGoogle(idToken, getValues("rememberMe"));
+      goToPortal();
+    },
+    [loginWithGoogle, getValues, goToPortal],
+  );
 
   async function onSubmit(values: LoginFormValues) {
     setServerError(null);
